@@ -1,7 +1,7 @@
 {
     "name": "rovexo/configbox-magento2",
     "description": "N/A",
-    "version": "3.3.3",
+    "version": "3.3.4",
     "type": "magento2-module",
     "license": "proprietary",
     "config": {
@@ -19,10 +19,10 @@
         "magento/module-ui": "*",
         "magento/module-variable": "*",
         "magento/module-widget": "*",
-        "rovexo/configbox-php": "1.2.2"
+        "rovexo/configbox-php": "1.2.3"
     },
     "extra": {
-        "internal-commit-hash": "9eaafef3790d25904fccd999eb6c97ebf753a987",
+        "internal-commit-hash": "c21f48e8b8b365987db4575339661ae7bd512cc1",
         "internal-branch": "master"
     },
     "autoload": {
