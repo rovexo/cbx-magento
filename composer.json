@@ -1,5 +1,5 @@
 {
-    "name": "rovexo/configbox-magento2",
+    "name": "rovexo/cbx-magento",
     "description": "N/A",
     "version": "3.3.10",
     "type": "magento2-module",
@@ -10,7 +10,7 @@
     "require": {
         "php": "7.1 - 7.4",
         "magento/framework": "102 - 103",
-        "rovexo/configbox-php": "1.2.9"
+        "rovexo/cbx-lib": "1.2.9"
     },
     "extra": {
         "internal-commit-hash": "2e675ca9fe051ee74f9aa706de3f2257d190ccc2",
