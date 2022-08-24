@@ -1,19 +1,19 @@
 {
     "name": "rovexo/configbox-magento2",
     "description": "N/A",
-    "version": "3.3.13",
+    "version": "3.4.0",
     "type": "magento2-module",
     "license": "proprietary",
     "config": {
         "sort-packages": true
     },
     "require": {
-        "php": "7.1 - 7.4",
+        "php": "7.1.*|7.2.*|7.3.*|7.4.*|8.1.*",
         "magento/framework": "102 - 103",
-        "rovexo/configbox-php": "1.2.11"
+        "rovexo/configbox-php": "1.3.0"
     },
     "extra": {
-        "internal-commit-hash": "74a420476529fdcf1f6ef5f1d0e26d385b44cde0",
+        "internal-commit-hash": "0e157804ba6c432791c0b344258830a96d07e97c",
         "internal-branch": "master"
     },
     "autoload": {
