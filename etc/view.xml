@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!--
+    CBX loads its scripts with its own AMD loader (cbrequire), never through Magento's RequireJS, so they have
+    no business in Magento's JS bundles. With "Enable JavaScript Bundling" on, static deploy packed all of
+    lib-assets into the bundles every storefront page downloads: 8.3 MB of 12.5 MB in a stock Luma store
+    (measured 2026-12-15; 4.1 MB with this exclusion, the configurator unchanged).
+-->
+<view xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Config/etc/view.xsd">
+    <exclude>
+        <item type="directory">Rovexo_Cbx::lib-assets</item>
+    </exclude>
+</view>

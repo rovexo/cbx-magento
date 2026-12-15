@@ -134,6 +134,13 @@ class Index extends Action
                 $controllerName,
                 $viewName
             );
+            // An unknown controller or view is a 404, as the shared dispatcher (configbox.php) answers on
+            // the other platforms - not an exception that Magento turns into a 500 and an error report
+            // for every scanner probing ?controller=... (and since 4.0.2 the test-automation controller
+            // is absent from release packages). Magento answers NotFoundException with its noroute page.
+            if (!KenedoController::controllerExists($className)) {
+                throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'));
+            }
             $controller = KenedoController::getController($className);
 
             // Start a new output buffer

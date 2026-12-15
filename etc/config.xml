@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+    CBX ships its own assets already minified (the *.min.js / *.min.css the component loads itself, built by
+    the CBX release build), plus third-party bundles such as swagger-ui. Magento's own minifier must not touch
+    them: with "Minify CSS/JavaScript Files" on, setup:static-content:deploy failed on swagger-ui.css
+    (tubalmartin/cssmin, PHP 8 deprecation turned exception) and the whole deploy was left incomplete.
+    A store setting can still override these defaults - leave the entries alone.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <dev>
+            <js>
+                <minify_exclude>
+                    <rovexo_cbx_lib_assets>/Rovexo_Cbx/lib-assets/</rovexo_cbx_lib_assets>
+                </minify_exclude>
+            </js>
+            <css>
+                <minify_exclude>
+                    <rovexo_cbx_lib_assets>/Rovexo_Cbx/lib-assets/</rovexo_cbx_lib_assets>
+                </minify_exclude>
+            </css>
+        </dev>
+    </default>
+</config>

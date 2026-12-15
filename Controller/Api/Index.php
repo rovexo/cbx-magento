@@ -92,6 +92,13 @@ class Index extends Action implements
         }
 
         $className = KenedoController::getControllerClass($component, $controllerName, '');
+        // Unknown controller: the API's own 404 (problem+json NOT_FOUND), as on Joomla and WordPress -
+        // not an exception, which Magento would answer with a 500 HTML error page.
+        if (!KenedoController::controllerExists($className)) {
+            ob_start();
+            \ConfigboxApiResponse::notFound('NOT_FOUND', 'No such endpoint.')->send();
+            return (string) ob_get_clean();
+        }
         $controller = KenedoController::getController($className);
 
         ob_start();
