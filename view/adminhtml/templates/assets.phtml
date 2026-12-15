@@ -17,8 +17,7 @@ if (isset($secureRenderer)) {
         <?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/javascript'], $js, false);?>
         <?php
     }
-}
-elseif(isset($csp)) {
+} elseif (isset($csp)) {
 
     foreach ($platform->headScriptDeclarations as $js) {
         ?>
@@ -32,8 +31,7 @@ elseif(isset($csp)) {
         <?php
     }
 
-}
-else {
+} else {
     // Magento 2.3.4 and lower don't have CSP methods
     KenedoPlatform::p()->renderHeadScriptDeclarations();
     KenedoPlatform::p()->renderBodyScriptDeclarations();

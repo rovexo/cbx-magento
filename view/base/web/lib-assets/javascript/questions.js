@@ -222,7 +222,11 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 			cbj(document).on('click', '.trigger-pick-ral-color', function () {
 
 				let color = cbj(this);
-				let colorId = 'RAL ' + color.data('color-id');
+				// The BARE RAL code is what gets stored - "RAL 1000" would reach the engine as
+				// floatval("RAL 1000") = 0, making the colour worth nothing in every calculation and
+				// rule, and unusable as a calculation-matrix axis. The prefix is presentation, so the
+				// view adds it back for display.
+				let colorId = String(color.data('color-id'));
 				let colorHex = color.data('hex');
 				let colorGroupId = color.data('group-id');
 				let colorIsDark = color.hasClass('is-dark');
@@ -263,7 +267,9 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 			if (type === 'ralcolorpicker') {
 				let output = question.find('.ral-color-picker-output');
 				if (selection) {
-					let colorId = selection.split(" ")[1];
+					// The stored selection is the bare code; tolerate the legacy 'RAL 1000' form for
+					// anything the 3.6.4 update script could not reach.
+					let colorId = String(selection).replace(/^RAL\s*/i, '');
 					let color = question.find('.modal .ral-color[data-color-id="' + colorId + '"]');
 					let colorHex = color.data('hex');
 					let colorText = color.text();
@@ -349,7 +355,10 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 						return;
 					}
 
-					cbj(this).closest('.question.type-colorpicker').find('.wrapper-flat-spectrum').slideToggle();
+					const question = cbj(this).closest('.question.type-colorpicker');
+					question.find('.wrapper-flat-spectrum').slideToggle(function() {
+						question.find('.trigger-show-colorpicker').attr('aria-expanded', cbj(this).is(':visible') ? 'true' : 'false');
+					});
 
 				});
 
@@ -420,17 +429,10 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 
 							// Get a ref to the picker (so we can read from it in the timeout function)
 							let that = cbj(this);
+							let pickerQuestionId = cbj(this).closest('.question.type-colorpicker').data('questionId');
 
-							// Prime the timeout if there isn't one already
-							questionColorpicker.timeout = questionColorpicker.timeout || null;
-
-							// We start storing with a delay in the next step - here we cancel any running JS timeout
-							if (questionColorpicker.timeout) {
-								window.clearTimeout(questionColorpicker.timeout);
-							}
-
-							// Set a timeout for storing the selection (delayed store)
-							questionColorpicker.timeout = window.setTimeout(
+							// Restart THIS question's delayed store (see the text box question)
+							configurator.scheduleSelectionSend(pickerQuestionId,
 								function () {
 
 									// Set the color in the output div
@@ -537,26 +539,21 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 
 				let questionId = cbj(this).data('questionId');
 
-				cbj('#input-question-' + questionId).on('keyup', function () {
+				// 'input' rather than 'keyup': a value can arrive without a key ever coming up —
+				// a mouse/context-menu paste, browser autofill, drag-and-drop, an IME commit. On
+				// 'keyup' those never reached the server: the customer saw their text in the field
+				// while the configuration stayed empty (and a required question stayed "missing").
+				cbj('#input-question-' + questionId).on('input', function () {
 
 					// Get what is currently in the text box
 					let input = cbj(this);
 
-					// Prime the timeout if there isn't one already
-					questionTextbox.timeout = questionTextbox.timeout || null;
-
-					// We start storing with a delay in the next step - here we cancel any running JS timeout
-					if (questionTextbox.timeout) {
-						window.clearTimeout(questionTextbox.timeout);
-					}
-
-					// Set a timeout for storing the text
-					questionTextbox.timeout = window.setTimeout(
-						function () {
-							configurator.sendSelectionToServer(questionId, input.val());
-						},
-						400
-					);
+					// Restart THIS question's delayed store. Scheduled through the configurator (not a
+					// bare timeout) so add to cart, page navigation and an upload send it at once
+					// instead of acting without it.
+					configurator.scheduleSelectionSend(questionId, function () {
+						configurator.sendSelectionToServer(questionId, input.val());
+					}, 400);
 
 				});
 
@@ -634,26 +631,17 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 
 				let questionId = cbj(this).data('questionId');
 
-				cbj('#input-question-' + questionId).on('keyup', function () {
+				// 'input' rather than 'keyup' — same reason as the text box above (paste, autofill,
+				// drag-and-drop and IME commits fire no keyup, so the answer was never stored).
+				cbj('#input-question-' + questionId).on('input', function () {
 
 					// Get what is currently in the text box
 					let textarea = cbj(this);
 
-					// Prime the timeout if there isn't one already
-					questionTextarea.timeout = questionTextarea.timeout || null;
-
-					// We start storing with a delay in the next step - here we cancel any running JS timeout
-					if (questionTextarea.timeout) {
-						window.clearTimeout(questionTextarea.timeout);
-					}
-
-					// Set a timeout for storing the text
-					questionTextarea.timeout = window.setTimeout(
-						function () {
-							configurator.sendSelectionToServer(questionId, textarea.val());
-						},
-						400
-					);
+					// Restart THIS question's delayed store (see the text box above)
+					configurator.scheduleSelectionSend(questionId, function () {
+						configurator.sendSelectionToServer(questionId, textarea.val());
+					}, 400);
 
 				});
 
@@ -949,23 +937,40 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 
 			});
 
-			cbj('.question.type-dropdown').each(function () {
-
-				// Keep the dropdown trigger text for later
-				cbj(this).data('triggerDefault', cbj(this).find('.configbox-dropdown-trigger').clone(false));
-
-				// If the question got a selection already, put the part of the answer HTML into the trigger
-				if (cbj(this).find('.selected').length) {
-					let answer = cbj(this).find('.selected').clone();
-					answer.find('input').remove();
-					cbj(this).find('.configbox-dropdown-trigger').empty().append(answer.find('label')).append(answer.find('.answer-price-display'));
-				}
-
-			});
-
 		},
 
 		initEach: function () {
+			// PER RENDER, not once per page: a dropdown arrives with its answer already selected
+			// whenever the page state was made server-side - the chat advisor selecting for the
+			// visitor, a page switch, a restored configuration. Those injected views never fire a
+			// change event, so without this their collapsed trigger keeps saying "Please choose"
+			// while the expanded list shows the right answer.
+			questionDropdown.syncDropdownTriggers();
+		},
+
+		/**
+		 * Copies the selected answer into each dropdown's collapsed trigger (and remembers the
+		 * untouched trigger, so deselecting can put it back).
+		 */
+		syncDropdownTriggers: function () {
+
+			cbj('.question.type-dropdown').each(function () {
+
+				const question = cbj(this);
+
+				// Only the FIRST time for this element - after a sync the trigger holds an answer,
+				// and storing that as the default would make "no selection" show the old answer.
+				if (!question.data('triggerDefault')) {
+					question.data('triggerDefault', question.find('.configbox-dropdown-trigger').clone(false));
+				}
+
+				if (question.find('.selected').length) {
+					const answer = question.find('.selected').clone();
+					answer.find('input').remove();
+					question.find('.configbox-dropdown-trigger').empty().append(answer.find('label')).append(answer.find('.answer-price-display'));
+				}
+
+			});
 
 		},
 
@@ -1183,7 +1188,6 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 					let questionId = question.data('questionId');
 					let slider = question.find('.form-range');
 					let inputBox = question.find('.wrapper-input input');
-					let currentStoreTimeout = null;
 
 					// If the user changes the slider, the system updates the input box value
 					slider.on('input', function () {
@@ -1194,13 +1198,10 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 					inputBox.on('input', function () {
 						let value = this.value;
 						slider.val(value);
-						if (currentStoreTimeout) {
-							window.clearTimeout(currentStoreTimeout);
-						}
-						currentStoreTimeout = window.setTimeout(function () {
-							console.log('sending');
+						// Delayed store, known to the configurator (see the text box question)
+						configurator.scheduleSelectionSend(questionId, function () {
 							configurator.sendSelectionToServer(questionId, value);
-						}, 700)
+						}, 700);
 					});
 
 					// If the user triggers a slider change, the system stores the value
@@ -1419,74 +1420,122 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 						// Set the File for SD module to pick it up later
 						question.data('file', droppedFiles[0]);
 
-						// Get FormData object and collect all form data
-						let formData = new FormData();
+						// The upload is a selection like any other: it goes through the configurator's
+						// selection queue, so it never overlaps another makeSelection for this cart position.
+						// Two overlapping requests each start from the same configuration and the one stored
+						// last wins - an answer typed just before the upload (or the upload itself) was lost,
+						// and the file stayed on disk with no cart line pointing at it. A text answer still
+						// waiting for its typing delay is sent first, so it is queued ahead of the upload.
+						configurator.flushScheduledSelectionSends();
 
-						// Prepare the regular POST data
-						let requestData = {
-							option: 'com_configbox',
-							controller: 'configuratorpage',
-							task: 'makeSelection',
-							display_mode: 'view_only',
-							questionId: questionId,
-							selection: JSON.stringify({
-								name: droppedFiles[0].name,
-								size: droppedFiles[0].size,
-								type: droppedFiles[0].type
-							}),
-							confirmed: false,
-							cart_position_id: configurator.getCartPositionId(),
-							productId: configurator.getProductId(),
-							pageId: configurator.getPageId()
-						};
+						// Counted like every other selection round-trip (isSettled, add to cart)
+						cbj(document).trigger('serverRequestSent');
 
-						// Put the POST data into the formData
-						for (let key in requestData) {
-							if (requestData.hasOwnProperty(key)) {
+						const file = droppedFiles[0];
+
+						configurator.enqueueSelectionRequest(function (finish) {
+
+							// Get FormData object and collect all form data
+							const formData = new FormData();
+
+							// Prepare the regular POST data - read now, when the request's turn comes
+							const requestData = {
+								option: 'com_configbox',
+								controller: 'configuratorpage',
+								task: 'makeSelection',
+								display_mode: 'view_only',
+								questionId: questionId,
+								selection: JSON.stringify({
+									name: file.name,
+									size: file.size,
+									type: file.type
+								}),
+								confirmed: false,
+								cart_position_id: configurator.getCartPositionId(),
+								productId: configurator.getProductId(),
+								pageId: configurator.getPageId()
+							};
+
+							// Put the POST data into the formData
+							Object.keys(requestData).forEach(function (key) {
 								formData.append(key, requestData[key]);
-							}
-						}
+							});
 
-						// Add the file to the form data
-						formData.append('file', droppedFiles[0]);
+							// Add the file to the form data
+							formData.append('file', file);
 
-						// Now get an XHR object
-						let xhr = new XMLHttpRequest();
+							// Now get an XHR object
+							const xhr = new XMLHttpRequest();
 
-						// While progress is made, we update the progress bar
-						xhr.addEventListener('progress', function (e) {
+							// While progress is made, we update the progress bar
+							xhr.addEventListener('progress', function (e) {
 
-							let done = e.position || e.loaded;
-							let percentage = Math.min(100, Math.floor(done / droppedFiles[0].size * 1000) / 10);
-							dropZone.find('.drop-zone-percentage').text(percentage + '%');
-							dropZone.find('.drop-zone-progress').css('width', percentage + '%');
+								const done = e.position || e.loaded;
+								const percentage = Math.min(100, Math.floor(done / file.size * 1000) / 10);
+								dropZone.find('.drop-zone-percentage').text(percentage + '%');
+								dropZone.find('.drop-zone-progress').css('width', percentage + '%');
 
-						}, false);
+							}, false);
 
-						// When upload is done: Response is the same you get from configurator.sendSelectionToServer
-						xhr.addEventListener('readystatechange', function () {
+							// When upload is done: Response is the same you get from configurator.sendSelectionToServer
+							xhr.addEventListener('readystatechange', function () {
 
-							if (xhr.readyState === XMLHttpRequest.DONE) {
+								if (xhr.readyState !== XMLHttpRequest.DONE) {
+									return;
+								}
 
-								let data = JSON.parse(xhr.responseText);
+								// Release the queue first, whatever came back (see sendSelectionToServer)
+								finish();
+
+								let data = null;
+								try {
+									data = JSON.parse(xhr.responseText);
+								}
+								catch (err) {
+									data = null;
+								}
+
+								// No JSON (an error page, a dropped connection): nothing to process, but the
+								// round-trip is over - un-count it, or the configurator never looks settled.
+								if (data === null || typeof data !== 'object') {
+									configurator.requestsInFlight = Math.max(0, configurator.requestsInFlight - 1);
+									configurator.requestInProgress = (configurator.requestsInFlight > 0);
+									if (window.console && window.console.error) {
+										window.console.error('ConfigBox: the upload got no usable answer (HTTP ' + xhr.status + ')');
+									}
+									return;
+								}
 
 								// Show the file name in the question
 								if (typeof (data.error) === 'undefined' || data.error === '') {
 									cbj('#question-' + questionId + ' .upload-current-file').addClass('has-file');
-									cbj('#question-' + questionId + ' .upload-current-file .file-list').show().find('.file-name').text(droppedFiles[0].name);
+									cbj('#question-' + questionId + ' .upload-current-file .file-list').show().find('.file-name').text(file.name);
 								}
 
 								// Get the response and trigger the typical event (makes all work like the other questions)
-								cbj(document).trigger('serverResponseReceived', [data]);
+								try {
+									cbj(document).trigger('serverResponseReceived', [data]);
+								}
+								catch (e) {
+									if (window.console && window.console.error) {
+										window.console.error('ConfigBox: a serverResponseReceived handler threw', e);
+									}
+								}
 
-							}
+							});
 
-						});
+							cbrequire(['configbox/server'], function (server) {
+								// Open a connection and send the form data
+								xhr.open('post', server.config.urlXhr, true);
+								// Marks the request as the page's own XHR, as jQuery does for every other
+								// configurator call. Magento needs it: the form key in urlXhr comes from a
+								// page that may be served from the full-page cache, so it can be stale, and
+								// without the header Magento's CSRF check refuses the upload with a redirect
+								// to an HTML page (the upload never stored, a JSON parse error on the page).
+								xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+								xhr.send(formData);
+							});
 
-						cbrequire(['configbox/server'], function (server) {
-							// Open a connection and send the form data
-							xhr.open('post', server.config.urlXhr, true);
-							xhr.send(formData);
 						});
 
 					});
@@ -1602,7 +1651,9 @@ define(['cbj', 'configbox/configurator'], function (cbj, configurator) {
 
 				cbj('#question-' + questionId + ' .configbox-choice-custom-field').data('lastVal', cbj('#question-' + questionId + ' .configbox-choice-custom-field').val());
 
-				cbj(document).on('keyup', '#question-' + questionId + ' .configbox-choice-custom-field', function () {
+				// 'input', not 'keyup' — same reason as the text box and text area: a pasted or
+				// autofilled custom value fires no keyup and would never be stored.
+				cbj(document).on('input', '#question-' + questionId + ' .configbox-choice-custom-field', function () {
 
 					let lastVal = cbj('#question-' + questionId + ' .configbox-choice-custom-field').data('lastVal');
 					let selection = cbj(this).val();

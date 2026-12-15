@@ -12,7 +12,7 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 		getCalculationJson: function() {
 
 			// Remove all drop areas (just in case there are any left)
-			cbj('.view-admincalcformula #terms .drop-area').remove();
+			cbj('.view-admincalcformula #terms .cb-editor-drop-area').remove();
 
 			// Parse the HTML into the rule object
 			var calcObjects = calcEditor.getCalcItems(cbj('.view-admincalcformula #terms'));
@@ -134,6 +134,20 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 		/**
 		 * Removes the selected items from the calculation
 		 */
+		/**
+		 * With no terms left, the canvas shows its "drag a term here" hint again - as a new formula
+		 * does - and the hint is the drop target. Called after removing terms and after a drag ends.
+		 */
+		showEmptyHintIfEmpty: function() {
+			const terms = cbj('.view-admincalcformula #terms');
+			if (terms.find('.item').length !== 0) {
+				return;
+			}
+			const hint = cbj('<span class="cb-editor-drop-area initial"></span>').text(String(terms.data('empty-text') || ''));
+			terms.empty().append(hint);
+			hint.makeDropZone();
+		},
+
 		removeSelectedItems : function() {
 
 			// Loop through all .selected items in the terms
@@ -160,10 +174,12 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 			// For any function parameters that got removed, replace the void with the parameter drop area
 			cbj('.view-admincalcformula #terms .parameter').each(function() {
 				if (cbj(this).find('.item').length === 0) {
-					var html = '<span class="parameter-drop-area">'+ cbj(this).data('parameter-name') +'</span>';
+					var html = '<span class="cb-editor-parameter-drop-area">'+ cbj(this).data('parameter-name') +'</span>';
 					cbj(this).html(html);
 				}
 			});
+
+			calcEditor.showEmptyHintIfEmpty();
 
 		},
 
@@ -209,16 +225,8 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 			// Make operators, numbers etc draggable
 			cbj('#operator-blueprints .item, #custom-term-blueprints .item').makeDraggableItem();
 
-			// Make items in the selected panel draggable
-			cbj('.view-admincalcformula .selected-panel .item').makeDraggableItem();
-
-			// On selection of a new panel, make items in there draggable
-			cbj('.view-admincalcformula').on('panelSelected', function() {
-				cbj('.view-admincalcformula .selected-panel .item').makeDraggableItem();
-			});
-
 			// Add drop zone functionality to initial area
-			cbj('.view-admincalcformula .drop-area').makeDropZone();
+			cbj('.view-admincalcformula .cb-editor-drop-area').makeDropZone();
 
 			// Clicks on items make the item selected (and other items unselected, unless shift key is held)
 			cbj('.view-admincalcformula #terms').on('click', '.item', function( event ) {
@@ -254,17 +262,17 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 			});
 
 			// Trigger for item squeezer button
-			cbj('.view-admincalcformula').on('click', '.button-limit-term-width', function() {
+			cbj('.view-admincalcformula').on('click', '.cb-calc-btn-limit-width', function() {
 				cbj('.view-admincalcformula #rule').toggleClass('squeeze');
 			});
 
 			// Trigger for removing items
-			cbj('.view-admincalcformula').on('click', '.button-remove-selected-items', function() {
+			cbj('.view-admincalcformula').on('click', '.cb-calc-btn-remove', function() {
 				calcEditor.removeSelectedItems();
 			});
 
 			// Trigger for putting items in brackets
-			cbj('.view-admincalcformula').on('click', '.button-put-in-brackets', function() {
+			cbj('.view-admincalcformula').on('click', '.cb-calc-btn-brackets', function() {
 				calcEditor.putInBrackets();
 			});
 
@@ -283,104 +291,72 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 				event.preventDefault();
 			});
 
-			// Tab functionality for switching between term types
-			cbj('.view-admincalcformula').on('click', '.picker-tab', function() {
-				var panelId = cbj(this).attr('id');
-				cbj(this).addClass('selected-tab').siblings().removeClass('selected-tab');
-				cbj('.picker-panels .' + panelId).addClass('selected-panel').siblings().removeClass('selected-panel');
-				cbj('.view-admincalcformula').trigger('panelSelected', [panelId]);
-			});
-
 			// Adjust the text field widths on startup
 			cbj('.view-admincalcformula .term input[type=text]').each(calcEditor.adjustTextFieldWidth);
 
 			// Adjust the text field widths on change
 			cbj('.view-admincalcformula').on('keyup change click', '.term input[type=text]', calcEditor.adjustTextFieldWidth);
 
-			/* Element panel - filtering functionality - START */
-
-			// Product filter functionality
-			cbj('body').on('change', '.view-admincalcformula .product-filter select', function() {
-
-				var productId = cbj(this).val();
-
-				cbj('.page-filter-' + productId).show().siblings().hide();
-
-				cbj('#element-picker li').removeClass('shown').removeClass('selected');
-
-				var selector = '#element-picker .product-' + productId;
-
-				cbj( selector ).addClass('shown');
-
-				cbj('#element-picker li.hidden-by-element-filter').removeClass('hidden-by-element-filter');
-				cbj('#element-filter').val('');
-
-			});
+			/* Question picker - START */
 
 			// Page filter functionality
-			cbj('body').on('change', '.view-admincalcformula select.page-filter', function() {
+			cbj('.view-admincalcformula').on('change', '.cb-editor-page-filter select', function() {
 
-				var productId = cbj('#product-filter').val();
-				var pageId = parseInt(cbj(this).val());
+				const pageId = parseInt(cbj(this).val());
+				const picker = cbj(this).closest('.cb-editor-question-picker');
 
-				cbj('#element-picker li').removeClass('shown').removeClass('selected');
-
-				var selector;
+				picker.find('.cb-editor-question-list li').removeClass('shown');
 
 				if (pageId === 0) {
-					selector = '#element-picker .product-' + productId;
+					picker.find('.cb-editor-question-list li').addClass('shown');
 				}
 				else {
-					selector = '#element-picker .page-' + pageId + '.product-' + productId;
+					picker.find('.cb-editor-question-list li.page-' + pageId).addClass('shown');
 				}
 
-				cbj(selector).addClass('shown');
-
-				cbj('#element-picker li.hidden-by-element-filter').removeClass('hidden-by-element-filter');
-				cbj('#element-filter').val('');
+				// Reset the text filter and show anything it had hidden
+				picker.find('#question-filter').val('');
+				picker.find('li.cb-editor-hidden-by-question-filter').removeClass('cb-editor-hidden-by-question-filter');
 
 			});
 
-			cbj('.view-admincalcformula #element-filter').keyup(function(){
+			// Text filter functionality
+			cbj('.view-admincalcformula #question-filter').keyup(function() {
 
-				var filterText = cbj(this).val();
-				filterText = filterText.trim();
-				filterText = filterText.toLowerCase();
+				const filterText = cbj(this).val().trim().toLowerCase();
+				const picker = cbj(this).closest('.cb-editor-question-picker');
 
 				if (filterText === '') {
-					cbj('#element-picker li').removeClass('hidden-by-element-filter');
+					picker.find('.cb-editor-question-list li').removeClass('cb-editor-hidden-by-question-filter');
+					return;
 				}
 
-				cbj('#element-picker li.shown').each(function(){
-					var elementText = cbj(this).text();
-					elementText = elementText.trim();
-					elementText = elementText.toLowerCase();
-					if (elementText.indexOf(filterText) === -1) {
-						cbj(this).addClass('hidden-by-element-filter');
-					}
-					else {
-						cbj(this).removeClass('hidden-by-element-filter');
-					}
+				picker.find('.cb-editor-question-list li.shown').each(function() {
+					const questionText = cbj(this).text().trim().toLowerCase();
+					cbj(this).toggleClass('cb-editor-hidden-by-question-filter', questionText.indexOf(filterText) === -1);
 				});
 
 			});
 
-			// Functionality to pick an element from the element picker
-			cbj('.view-admincalcformula #element-picker .element-list li').click(function(){
+			// Clicks on a subject (a question, the regarding question, or another source of terms) show its terms
+			cbj('.view-admincalcformula').on('click', '.cb-editor-subject-list li', function() {
 
-				var id = cbj(this).attr('id').replace('element-','');
-				cbj('#xref-group-' + id).show().siblings().hide();
+				const view = cbj(this).closest('.view-admincalcformula');
+				const group = view.find('#cb-editor-group-' + cbj(this).data('group'));
+
+				group.show().siblings('.cb-editor-group').hide();
 
 				// Make the shown items draggable
-				cbj('#element-attributes #xref-group-' + id + ' .item').makeDraggableItem();
+				group.find('.item').makeDraggableItem();
 
-				cbj(this).addClass('picked').siblings().removeClass('picked');
+				view.find('.cb-editor-subject-list li').removeClass('picked');
+				cbj(this).addClass('picked');
 
-				cbj('#element-attributes').show();
+				view.find('.cb-editor-groups').show();
 
 			});
 
-			/* Element panel - filtering functionality - END */
+			/* Question picker - END */
 
 
 		},
@@ -412,7 +388,7 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 						// Make it a new draggable
 						newItem.makeDraggableItem();
 
-						// Replace the drop-area with the new item
+						// Replace the cb-editor-drop-area with the new item
 						cbj(this).replaceWith(newItem);
 
 					}
@@ -426,11 +402,16 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 				this.draggable({
 
 					addClasses: false,
-					revert: true,
+					// Only a drag that misses every drop zone flies back - true would animate a dropped item back too.
+					revert: 'invalid',
 					helper: 'clone',
 					opacity: 0.8,
 
 					start: function() {
+
+						// Highlight the terms canvas while a drag is in progress (see
+						// .cb-editor-drag-active in calc-editor.css) so it reads as the drop target.
+						cbj('#terms').addClass('cb-editor-drag-active');
 
 						// Hide original if in terms
 						if (cbj(this).closest('#terms').length) {
@@ -438,7 +419,7 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 						}
 
 						// Remove pre-existing drop-areas
-						cbj('#terms .drop-area').not('.initial').remove();
+						cbj('#terms .cb-editor-drop-area').not('.initial').remove();
 
 						// Set revert duration to 100ms
 						cbj(this).draggable('option','revertDuration',100);
@@ -461,16 +442,17 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 							throw('Could not figure out dropzone selectors.');
 						}
 
-						if (cbj('#terms .drop-area').length === 0) {
-							var dropZoneMarkup = '<div class="drop-area">&nbsp;</div>';
+						if (cbj('#terms .cb-editor-drop-area').length === 0) {
+							var dropZoneMarkup = '<div class="cb-editor-drop-area">&nbsp;</div>';
 
 							// Add drop zone markup
 							cbj('#terms').find(dropZoneSelectorBefore).before(dropZoneMarkup);
 							cbj('#terms').find(dropZoneSelectorAfter).after(dropZoneMarkup);
 							cbj('#rule').find('.bracket:empty').html(dropZoneMarkup);
 
+							// With no terms yet, the whole canvas is the target
 							if (cbj('#terms .term').length === 0) {
-								cbj('#terms').html(dropZoneMarkup);
+								cbj('#terms').html('<div class="cb-editor-drop-area cb-editor-drop-area--empty">&nbsp;</div>');
 							}
 
 							if (cbj(this).closest('#terms').length) {
@@ -478,8 +460,8 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 							}
 
 							// Add drop zone functionality
-							cbj('#terms .drop-area').makeDropZone( cbj(this) );
-							cbj('#terms .parameter-drop-area').makeDropZone( cbj(this) );
+							cbj('#terms .cb-editor-drop-area').makeDropZone( cbj(this) );
+							cbj('#terms .cb-editor-parameter-drop-area').makeDropZone( cbj(this) );
 
 						}
 
@@ -487,9 +469,15 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 
 					stop: function() {
 
+						cbj('#terms').removeClass('cb-editor-drag-active');
+
 						// Remove drop-zones
 						if ( cbj('#terms .item').length !== 0) {
-							cbj('#terms .drop-area').remove();
+							cbj('#terms .cb-editor-drop-area').remove();
+						}
+						else {
+							// Nothing was dropped on the empty canvas: its hint comes back.
+							calcEditor.showEmptyHintIfEmpty();
 						}
 
 						// Show the previously hidden original item
@@ -508,16 +496,8 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 
 			var btn = cbj(this);
 			var task = btn.data('task');
-			var form = btn.closest('.kenedo-details-form');
+			var form = btn.closest('.cb-form');
 			var viewName = form.data('view');
-
-			var taskInfo = {
-				btn: btn,
-				task: task,
-				form: form,
-				viewName: viewName,
-				event: event
-			};
 
 			kenedo.setFormParameter(form, 'task', task);
 
@@ -529,10 +509,9 @@ define(['cbj', 'kenedo', 'configbox/server'], function(cbj, kenedo, server) {
 
 			form.find('input[name=calc]').val(calculationJson);
 
-			/**
-			 * @event cbFormTaskTriggered
-			 */
-			form.trigger('cbFormTaskTriggered', taskInfo);
+			// Hand the save back to kenedo directly. This used to fire cbFormTaskTriggered and hope
+			// kenedo was listening; calling the function says what it means and returns a promise.
+			kenedo.runFormTask(form, task, btn);
 			
 		}
 

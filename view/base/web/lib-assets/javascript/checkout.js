@@ -89,9 +89,14 @@ define(['cbj', 'configbox/server', 'configbox/ga'], function(cbj, server, gaModu
 							if (response.success === false) {
 
 								if (response.validationIssues.length !== 0) {
+									// Field-level problems show inline, on the fields themselves -
+									// and ONLY inline. The endpoint repeats each issue's sentence in
+									// `errors`, so alerting those said everything twice.
 									customerform.displayValidationIssues(response.validationIssues);
 								}
-								if (response.errors.length !== 0) {
+								else if (response.errors.length !== 0) {
+									// Nothing field-level to point at (a system failure): the alert
+									// is the only channel left.
 									window.alert(response.errors.join("\n"));
 								}
 
@@ -99,8 +104,12 @@ define(['cbj', 'configbox/server', 'configbox/ga'], function(cbj, server, gaModu
 
 							}
 
-							// Remove all invalid classes from fields
+							// Remove all invalid classes from fields - including the customer form's
+							// own marking (displayValidationIssues writes .invalid/.is-invalid on
+							// .customer-field elements); without this, reopening the form via
+							// "Change" after a successful save still showed the old red fields.
 							cbj('.order-address-field').removeClass('invalid').removeClass('valid');
+							customerform.removeValidationIssues();
 
 							// Refresh the rest of the checkout sub-views
 							module.refreshOrderAddress();
@@ -250,7 +259,8 @@ define(['cbj', 'configbox/server', 'configbox/ga'], function(cbj, server, gaModu
 
 				cbrequire(['configbox/customerform'], function(customerForm) {
 
-					// Place the order (set's the status to 'ordered');
+					// Place the order. It goes to AWAITING PAYMENT — never straight to 'ordered';
+					// the payments subsystem (or an admin) moves it on once money actually arrived.
 					server.placeOrder()
 						.done(function(response) {
 
@@ -267,10 +277,19 @@ define(['cbj', 'configbox/server', 'configbox/ga'], function(cbj, server, gaModu
 								orderData: module.getOrderMetaData()
 							};
 
-							// Fire the event for 'order placed'
+							// Fire the event for 'order placed'. Mind: this means PLACED, not paid —
+							// the purchase/conversion event is the payment-result page's
+							// #cbx-purchase-data blob, which fires once and only on settled payment.
 							cbj(document).trigger('cb.checkout.order_placed', eventData);
 
-							// Then load the PSP bridge and get going with the payment
+							// New-style payment methods answer where to go (the PSP, or the
+							// payment-result page for on-site and bank-transfer flows).
+							if (response.nextUrl) {
+								window.location = response.nextUrl;
+								return;
+							}
+
+							// Legacy connector methods: load the old PSP bridge exactly as before.
 							let url = button.closest('.view-checkout').data('url-psp-view');
 							cbj('.wrapper-psp-bridge').load(url, function(){
 								cbj('.trigger-redirect-to-psp').trigger('click');
@@ -325,12 +344,16 @@ define(['cbj', 'configbox/server', 'configbox/ga'], function(cbj, server, gaModu
 						html		: true,
 						customClass	: 'cb-popover'
 					};
-					const popoverTriggerList = document.querySelectorAll('*[data-toggle=popover]');
-					popoverTriggerList.forEach(function(trigger) {
-						if (!trigger.dataset.bsContent) {
-							options.content = trigger.dataset.content;
-						}
-						new bootstrap.Popover(trigger, options);
+					// Bootstrap from AMD: there is no window.bootstrap where the host template does not
+					// load its own (Joomla 4's Cassiopeia), and this threw "bootstrap is not defined".
+					cbrequire(['bootstrap'], function(bootstrap) {
+						const popoverTriggerList = document.querySelectorAll('*[data-toggle=popover]');
+						popoverTriggerList.forEach(function(trigger) {
+							if (!trigger.dataset.bsContent) {
+								options.content = trigger.dataset.content;
+							}
+							new bootstrap.Popover(trigger, options);
+						});
 					});
 
 					if (callback) {

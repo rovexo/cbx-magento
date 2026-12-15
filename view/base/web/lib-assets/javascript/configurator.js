@@ -3,16 +3,97 @@
 /**
  * @module configbox/configurator
  */
-define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
+define(['cbj', 'configbox/server', 'configbox/store', 'cbj.bootstrap'], function(cbj, server, store) {
 
 	"use strict";
 
 	var configurator = {};
 
 	/**
+	 * Whether a selection round-trip is open.
+	 *
+	 * KEPT AS A BOOLEAN for the callers that already read it (queueRequest below, and customization
+	 * code in the wild). It is now derived from requestsInFlight rather than being the source of
+	 * truth: two overlapping requests used to leave it false as soon as the FIRST answer arrived,
+	 * which is what isSettled() exists to get right.
+	 *
+	 * @type {boolean}
+	 */
+	configurator.requestInProgress = false;
+
+	/**
+	 * Selection round-trips started but not yet answered.
+	 * @type {number}
+	 */
+	configurator.requestsInFlight = 0;
+
+	/**
+	 * Timestamp until which an observed change may still turn into a request that has not started.
+	 * @type {number}
+	 */
+	configurator.settleWindowUntil = 0;
+
+	/**
+	 * How long a change keeps the configurator "unsettled" before its request is sent. Covers the
+	 * text-box/textarea debounce (400 ms in configbox/questions) plus slack.
+	 * @type {number}
+	 */
+	configurator.settleWindowMs = 600;
+
+	/**
+	 * How many selection round-trips have COMPLETED since the page loaded.
+	 *
+	 * Monotonic, and the point of it: "is anything in flight?" cannot tell "no request yet" from
+	 * "request already finished". A caller that must know a specific round-trip happened reads this
+	 * before acting and waits for it to advance - which is the difference between waiting for an
+	 * outcome and sleeping for a guessed number of milliseconds.
+	 *
+	 * @type {number}
+	 */
+	configurator.settledCount = 0;
+
+	/**
+	 * True when nothing is in flight and no observed change is still waiting to be sent.
+	 *
+	 * The honest "is the configurator idle" question, in one call. Browser tests are the obvious
+	 * consumer - a test that polls this instead of sleeping neither flakes on a slow machine nor
+	 * wastes a fixed wait on a fast one - but the Magento submit guard asks exactly the same
+	 * question of exactly the same signals (configbox/m2), and any integration that must not act
+	 * mid-round-trip needs it too.
+	 *
+	 * @returns {boolean}
+	 */
+	configurator.isSettled = function() {
+		return (
+			configurator.requestsInFlight === 0 &&
+			Date.now() >= configurator.settleWindowUntil &&
+			configurator.hasScheduledSelectionSends() === false
+		);
+	};
+
+	/**
 	 * Assigns event handlers for configurator pages and does any initialization of stuff on the configurator page.
 	 */
 	configurator.initConfiguratorPage = function() {
+
+		// THE IN-FLIGHT BOOKKEEPING GOES FIRST. jQuery fires a document event's handlers in the
+		// order they were bound and stops at the first that throws; bound after
+		// processServerResponse (where it used to sit), one exception there - or in any
+		// customization's handler - left requestsInFlight one too high for the rest of the page,
+		// isSettled() false, the Magento submit guard waiting and the accordion deferring.
+		cbj(document).on('serverRequestSent', function() {
+			configurator.requestsInFlight += 1;
+			configurator.settleWindowUntil = 0;
+			configurator.requestInProgress = true;
+		});
+
+		cbj(document).on('serverResponseReceived', function() {
+			// Never below zero: a response without a matching send (a retry, a handler bound twice)
+			// would otherwise drive the count negative and isSettled() would answer true forever.
+			configurator.requestsInFlight = Math.max(0, configurator.requestsInFlight - 1);
+			configurator.requestInProgress = (configurator.requestsInFlight > 0);
+			configurator.settledCount += 1;
+		});
 
 		// Handler for when we got the response from a configurator selection update
 		cbj(document).on('serverResponseReceived', this.processServerResponse);
@@ -49,12 +130,33 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 		// Handler to toggle page selection display when the user clicks on a page title in the selections block
 		cbj(document).on('click', '.configurator-page-title', this.blockPricing.toggleSelectionsVisibility);
+		// The titles are role="button" (views/blockpricing): Enter and Space open them as a click does.
+		cbj(document).on('keydown', '.configurator-page-title[role="button"]', function(event) {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				configurator.blockPricing.toggleSelectionsVisibility.call(this);
+			}
+		});
 
 		// Handler for add to cart - validates selections etc
 		cbj(document).on('click', '.trigger-add-to-cart', this.onAddToCart);
 
 		// Handles clicks on nav tabs and next/prev buttons
 		cbj(document).on('click', '.trigger-switch-page', this.onPageNavClick);
+
+		// An answer's info icon can sit inside its label (image answers put it at the end of the
+		// title). The label would turn a click on it into a selection: cancel that default. The
+		// popover opens on focus and the modal on Bootstrap's own click handler, so both still work.
+		cbj(document).on('click', '.view-configuratorpage label .answer-info-icon', function(event) {
+			event.preventDefault();
+		});
+		// The modal variant is an anchor without href: Enter and Space open it as a click does.
+		cbj(document).on('keydown', '.view-configuratorpage .answer-info-icon[data-bs-toggle="modal"]', function(event) {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				this.click();
+			}
+		});
 
 		// Handlers for configurator page edit popover
 		cbj(document).on('click', '.trigger-show-page-edit-buttons', this.showPageEditButtons);
@@ -66,12 +168,23 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 		cbj(document).on('cbAnswerActivation', 			this.onAnswerActivation);
 		cbj(document).on('cbAnswerDeactivation', 		this.onAnswerDeactivation);
 
-		cbj(document).on('serverRequestSent', function() {
-			configurator.requestInProgress = true;
+		// A change may still become a request that has not been sent yet - a text question commits on a
+		// DEBOUNCED keyup, so there is a real window where the user has typed, nothing is in flight,
+		// and the configurator is nonetheless not settled. Opening a window here is what makes
+		// isSettled() answer "no" during it.
+		cbj(document).on('input change', '.view-configuratorpage :input', function() {
+			configurator.settleWindowUntil = Date.now() + configurator.settleWindowMs;
 		});
 
-		cbj(document).on('serverResponseReceived', function() {
-			configurator.requestInProgress = false;
+		// Floor. When ConfigBox's own jQuery reports no activity at all, nothing but the selection
+		// queue can still be busy - this is what stops a failed or aborted request from making the
+		// configurator look busy forever, which for a waiting caller is indistinguishable from a hang.
+		// Floored at the queue's count rather than zero: an upload goes out on a plain XHR jQuery
+		// never sees, and a selection waiting its turn in the queue has not started yet - neither
+		// is finished just because jQuery went idle.
+		cbj(document).on('ajaxStop', function() {
+			configurator.requestsInFlight = Math.min(configurator.requestsInFlight, queuedSelectionRequests);
+			configurator.requestInProgress = (configurator.requestsInFlight > 0);
 		});
 
 		// Deals with History back/forward and setting the right page
@@ -94,6 +207,63 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 		this.initStickyBlock();
 		this.initBsPopovers();
 		this.initBsModals();
+		this.initTabBarScroll();
+	};
+
+	/**
+	 * On a narrow screen the page tabs scroll sideways (configurator.css). Scrolls the bar so the
+	 * current page's tab is in view - on page 4 of 4 it would otherwise sit off-screen. Moves the
+	 * bar only (scrollLeft), never the window.
+	 */
+	configurator.initTabBarScroll = function() {
+		document.querySelectorAll('.view-configuratorpage .block-navigation.tab-style .nav-tabs').forEach(function(bar) {
+			// Shows a chevron at the edge that has more tabs behind it (configurator.css), so the bar
+			// reads as scrollable - a tap on it scrolls the bar a step.
+			const wrapper = bar.parentElement;
+			const markEdges = function() {
+				const max = bar.scrollWidth - bar.clientWidth;
+				wrapper.classList.toggle('cb-tabs-more-start', max > 1 && bar.scrollLeft > 1);
+				wrapper.classList.toggle('cb-tabs-more-end', max > 1 && bar.scrollLeft < max - 1);
+			};
+			if (!bar.dataset.cbTabsScroll) {
+				bar.dataset.cbTabsScroll = '1';
+				bar.addEventListener('scroll', markEdges, {passive: true});
+				['start', 'end'].forEach(function(side) {
+					const button = document.createElement('button');
+					button.type = 'button';
+					button.className = 'cb-tabs-scroll cb-tabs-scroll-' + side;
+					button.tabIndex = -1;
+					button.setAttribute('aria-hidden', 'true');
+					button.addEventListener('click', function() {
+						const step = Math.max(bar.clientWidth * 0.7, 80);
+						bar.scrollBy({left: (side === 'start') ? -step : step, behavior: 'smooth'});
+					});
+					wrapper.appendChild(button);
+				});
+				// The web font can widen the tabs after this ran
+				document.fonts?.ready.then(markEdges);
+			}
+
+			const active = bar.querySelector('.nav-link.active');
+			if (active && bar.scrollWidth > bar.clientWidth) {
+				const barBox = bar.getBoundingClientRect();
+				const tabBox = active.getBoundingClientRect();
+				if (tabBox.left < barBox.left || tabBox.right > barBox.right) {
+					bar.scrollLeft += (tabBox.left - barBox.left) - (barBox.width - tabBox.width) / 2;
+				}
+			}
+			markEdges();
+		});
+
+		// Once per page load: a resize (phone turned) can start or end the overflow.
+		if (!configurator.tabBarResizeBound) {
+			configurator.tabBarResizeBound = true;
+			window.addEventListener('resize', function() {
+				document.querySelectorAll('.view-configuratorpage .block-navigation.tab-style .nav-tabs').forEach(function(bar) {
+					bar.dispatchEvent(new Event('scroll'));
+				});
+			});
+		}
 	};
 
 	configurator.onAddToCart = function(event) {
@@ -234,11 +404,324 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	};
 
 	/**
-	 * Scrolls to an element if its top is not currently visible in the viewport.
+	 * Everything that might be pinned chrome, before any of it is judged.
 	 *
-	 * @param {string} selector - Selector to the desired element.
-	 * @returns {void}
+	 * Shared by getPinnedBars() - which measures it - and observeObstructions() - which watches it
+	 * resize. Keeping one list means the thing we measure and the thing we watch cannot drift
+	 * apart, which is how a panel ends up accounted for on the first scroll and ignored when it
+	 * then changes size.
+	 *
+	 * @returns {Set<Element>}
 	 */
+	configurator.getObstructionCandidates = function() {
+
+		const guessed = 'header, nav, [class*="sticky"], [class*="fixed"], [class*="pinned"], [class*="affix"], [class*="float"]';
+
+		// A Set because the two selectors overlap - a declared `.sticky-rail` matches both, and
+		// counting it twice would be harmless but is one less thing to reason about.
+		return new Set(document.querySelectorAll(guessed + ', [data-cb-obstruction]'));
+
+	};
+
+	/**
+	 * Calls back whenever pinned chrome CHANGES SIZE, until the returned function is called.
+	 *
+	 * This is what makes a flexible-height panel work. A scroll-to-element can only ever aim at
+	 * the obstruction as it measured at the time; a panel that then grows - a line of text wraps,
+	 * a summary gains a row, an image finishes loading inside it - silently eats the content the
+	 * scroll had just carefully placed below it. Timed re-checks catch the page settling, but they
+	 * cannot catch a panel that changes later, and adding more of them is guessing at when.
+	 *
+	 * ResizeObserver fires on the element that actually changed, which is the real signal. Callers
+	 * are expected to stop observing once their scroll is finished being interesting - this is not
+	 * meant to be a permanent subscription.
+	 *
+	 * @param {Function} callback Called with no arguments, once per resize notification
+	 * @returns {Function} Call it to stop observing; safe to call more than once
+	 */
+	configurator.observeObstructions = function(callback) {
+
+		if (typeof window.ResizeObserver !== 'function') {
+			return function() {};
+		}
+
+		let observer = new window.ResizeObserver(function() {
+			callback();
+		});
+
+		for (const el of configurator.getObstructionCandidates()) {
+			// observe() on a detached or exotic node can throw; one bad node must not cost us
+			// the rest of the chrome.
+			try {
+				observer.observe(el);
+			}
+			catch (e) {
+			}
+		}
+
+		return function() {
+			if (observer) {
+				observer.disconnect();
+				observer = null;
+			}
+		};
+
+	};
+
+	/**
+	 * The pinned bars currently covering part of the viewport - page chrome that scrolled-to
+	 * content can end up hidden behind.
+	 *
+	 * There are two ways in:
+	 *
+	 * 1. `data-cb-obstruction="top"` (or `"bottom"`) on the element. This is the one to use. The
+	 *    site states "this is chrome over my content", and we believe it: the guesswork below is
+	 *    skipped, and the element is measured live on every call - so a panel whose height
+	 *    changes, because it wraps, collapses or loads more into itself, never has to declare
+	 *    anything about its size. `data-cb-obstruction="none"` opts an element back OUT, for when
+	 *    the guesswork picks up something that is not chrome.
+	 *
+	 * 2. Guesswork, for templates that declare nothing: anything positioned `fixed`/`sticky` that
+	 *    looks like chrome by tag or class name. Being a guess it is conservative - see the width
+	 *    rule - and a tall pinned panel named something this list does not anticipate
+	 *    (`.product-rail`, `.summary-column`) is invisible to it. That is what the attribute is
+	 *    for.
+	 *
+	 * The width rule applies to GUESSED bars only: something spanning less than half the viewport
+	 * sits beside the content rather than over it (a chat launcher, a back-to-top button, a cookie
+	 * badge), and treating it as chrome would push every scroll target around. A declared bar is
+	 * exempt - a site that says a 40%-wide panel covers its questions knows its own layout better
+	 * than this function does.
+	 *
+	 * @returns {Array<{position: string, top: number, bottom: number, declared: boolean, edge: string}>}
+	 *          Viewport coordinates; `edge` is 'top', 'bottom', or '' when undeclared
+	 */
+	configurator.getPinnedBars = function() {
+
+		const bars = [];
+
+		for (const el of configurator.getObstructionCandidates()) {
+
+			const edge = (el.getAttribute('data-cb-obstruction') || '').trim().toLowerCase();
+
+			// An explicit opt-out wins over everything, including the element's own looks.
+			if (edge === 'none') {
+				continue;
+			}
+
+			const declared = edge === 'top' || edge === 'bottom';
+
+			if (el.offsetHeight === 0) {
+				continue;
+			}
+
+			const style = window.getComputedStyle(el);
+
+			if (style.position !== 'fixed' && style.position !== 'sticky') {
+				continue;
+			}
+
+			// Laid out but invisible - a panel faded out, a menu waiting to slide in. It covers
+			// nothing the visitor can see, so it must not push scroll targets around either. This
+			// applies to declared bars too: a site should not have to add and remove the attribute
+			// as its own panel animates.
+			if (style.visibility === 'hidden' || style.opacity === '0') {
+				continue;
+			}
+
+			const rect = el.getBoundingClientRect();
+
+			if (!declared && rect.width < window.innerWidth * 0.5) {
+				continue;
+			}
+
+			if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+				continue;
+			}
+
+			bars.push({
+				position: style.position,
+				top: rect.top,
+				bottom: rect.bottom,
+				declared: declared,
+				edge: declared ? edge : '',
+			});
+
+		}
+
+		return bars;
+
+	};
+
+	/**
+	 * How much of the viewport's TOP is covered by pinned page chrome - the offset every
+	 * scroll-to-element has to clear, or the target lands hidden behind it.
+	 *
+	 * This is deliberately NOT "the height of the header". Templates stack pinned bars, and the
+	 * one that actually hides questions is usually the second: a floating visualization or a
+	 * page-tab strip that becomes fixed once the visitor scrolls past it, sitting UNDER a 50px
+	 * site header. Measuring only what touches the viewport's top edge saw the 50px header and
+	 * missed the 326px block below it, so the AI assistant's "let me show you that question"
+	 * landed the question squarely behind the visualization.
+	 *
+	 * So the covered band is GROWN downwards: walking the bars top-first, a bar joins the band
+	 * when it starts inside what is covered so far, and extends it to its own bottom edge.
+	 *
+	 * `window.stickyHeaderHeight` is a template's declared FLOOR, not the final answer - what a
+	 * template declares is the static header it knows about at page load, while the block that
+	 * covers the question appears only on scroll. It may be a number, or a FUNCTION returning one
+	 * for a template whose header height is not a constant (it collapses on scroll, it wraps on
+	 * narrow viewports); a function is called on every measurement, so it can simply measure.
+	 *
+	 * Measured per call, because pinned bars appear, shrink and grow while the page scrolls.
+	 *
+	 * @returns {number} Pixels from the viewport top that scrolled-to content must stay below
+	 */
+	configurator.getTopObstructionHeight = function() {
+
+		let declaredFloor = window.stickyHeaderHeight;
+
+		if (typeof declaredFloor === 'function') {
+			try {
+				declaredFloor = declaredFloor();
+			}
+			catch (e) {
+				// A template's broken hook must not take the scrolling with it.
+				declaredFloor = 0;
+			}
+		}
+
+		let height = (typeof declaredFloor === 'number' && isFinite(declaredFloor)) ? declaredFloor : 0;
+
+		const bars = configurator.getPinnedBars();
+
+		// Top-first: a bar that only qualifies because the one above it extended the band is
+		// then always visited after that one, so a single pass settles the whole stack.
+		bars.sort(function(a, b) {
+			return a.top - b.top;
+		});
+
+		for (const bar of bars) {
+
+			// Something declared as BOTTOM chrome is not part of the top band, however high up
+			// the viewport it happens to reach.
+			if (bar.declared && bar.edge !== 'top') {
+				continue;
+			}
+
+			// A bar the site DECLARED is chrome over the content, so take it at its word: its
+			// bottom edge joins the band whether or not it is flush against what is covered so
+			// far. A template can pin a panel below a gap (`top: 80px` under a 50px header), and
+			// the 30px of content showing through that gap is not somewhere a question can
+			// usefully be scrolled to.
+			if (bar.declared) {
+				height = Math.max(height, bar.bottom);
+				continue;
+			}
+
+			// From here on it is guesswork, so it stays cautious.
+			//
+			// A FIXED bar covers wherever it sits. A STICKY one counts only while pinned at the
+			// very top - further down it is a heading travelling with the content, not chrome
+			// over it, and growing the band into it would swallow the rest of the page. (A sticky
+			// panel that pins at a non-zero `top` is therefore missed here; declare it.)
+			if (bar.position === 'sticky' && bar.top > 1) {
+				continue;
+			}
+
+			// A few pixels of slack: stacked bars meet on borders and sub-pixel boundaries.
+			if (bar.top <= height + 4 && bar.bottom > height) {
+				height = bar.bottom;
+			}
+
+		}
+
+		// Nothing can be scrolled clear of a band that owns the screen (a phone with the advisor
+		// panel expanded). Landing the question just below a clamped band still shows more of it
+		// than honouring the full measurement, which would scroll to somewhere arbitrary.
+		return Math.min(height, window.innerHeight * 0.6);
+
+	};
+
+	/**
+	 * @deprecated Use getTopObstructionHeight(). Kept because CUSTOMIZATIONS call this by name -
+	 * the efka accordion page flow does, twice, and a customization lives in its own repo on its
+	 * own release cycle, so renaming out from under it would break a client's scrolling with
+	 * nothing in this checkout to show for it. The alias costs one line and hands every existing
+	 * caller the better measurement without them changing anything.
+	 *
+	 * @returns {number}
+	 */
+	configurator.getStickyHeaderHeight = function() {
+		return configurator.getTopObstructionHeight();
+	};
+
+	/**
+	 * The same for the viewport's BOTTOM edge - configurator templates pin a running total and
+	 * the next/back buttons there, and content under that bar is not visible either.
+	 *
+	 * Only bars actually pinned to the bottom edge count; unlike the top there is no stack to
+	 * grow through, because a second bottom bar would have to sit on top of the first. A bar
+	 * carrying `data-cb-obstruction="bottom"` counts on the site's word instead.
+	 *
+	 * @returns {number} Pixels of the viewport's bottom that scrolled-to content stays clear of
+	 */
+	configurator.getBottomObstructionHeight = function() {
+
+		let height = 0;
+
+		for (const bar of configurator.getPinnedBars()) {
+
+			// Declared TOP chrome belongs to the other measurement, never this one.
+			if (bar.declared && bar.edge !== 'bottom') {
+				continue;
+			}
+
+			if (!bar.declared && bar.bottom < window.innerHeight - 1) {
+				continue;
+			}
+
+			height = Math.max(height, window.innerHeight - bar.top);
+
+		}
+
+		return Math.min(height, window.innerHeight * 0.4);
+
+	};
+
+	/**
+	 * Asks the page to bring one question into view — through whatever presentation currently
+	 * owns the questions.
+	 *
+	 * THE CONTRACT (for custom page flows — accordions, tabs, wizards, anything that collapses
+	 * or hides questions): the cancelable event 'cbQuestionRevealRequest' fires on the question
+	 * element (or the document when the element is not in the DOM), bubbling, with the question
+	 * id and a context object. A flow that presents this question its own way CLAIMS the request
+	 * by calling event.preventDefault(), and then owns both revealing the question (expand the
+	 * step, switch the tab, …) and bringing it into view; when done it announces
+	 * 'cbQuestionRevealed' on the element it revealed, again with the question id, so callers
+	 * can decorate the right element (the chat advisor's highlight, for instance).
+	 *
+	 * An unclaimed request returns false and the caller runs its default — typically a plain
+	 * scroll to '#question-<id>', exactly the pre-flow behaviour. This is what lets the AI
+	 * assistant (and any future deep-linking) point at questions without knowing anything about
+	 * the template: the flow reacts to the event, or the default applies.
+	 *
+	 * @param {number|string} questionId
+	 * @param {object} [context] e.g. {source: 'chatadvisor'} — for listeners that care who asks
+	 * @returns {boolean} true when a flow claimed the request and owns the reveal
+	 */
+	configurator.requestQuestionReveal = function(questionId, context) {
+
+		const target = cbj('#question-' + questionId);
+		const event = cbj.Event('cbQuestionRevealRequest');
+
+		(target.length ? target : cbj(document)).trigger(event, [String(questionId), context || {}]);
+
+		return event.isDefaultPrevented();
+
+	};
+
 	configurator.scrollToIfNeeded = function(selector) {
 
 		const element = document.querySelector(selector);
@@ -248,7 +731,7 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 		}
 
 		const rect = element.getBoundingClientRect();
-		const headerHeight = window.stickyHeaderHeight ?? 0;
+		const headerHeight = configurator.getTopObstructionHeight();
 		const padding = 20;
 
 		// Check if element's top is visible in viewport
@@ -256,7 +739,10 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 		if (!isTopVisible) {
 			const elementTop = window.scrollY + rect.top;
-			const scrollPosition = elementTop - headerHeight - padding;
+			// Clamped at 0: for elements near the page top the header offset makes the target
+			// negative, and a smooth scroll to a negative position rubber-bands on macOS - the
+			// page briefly shows blank space above the document.
+			const scrollPosition = Math.max(0, elementTop - headerHeight - padding);
 
 			window.scrollTo({
 				top: scrollPosition,
@@ -268,16 +754,39 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 
 	/**
-	 * Runs fn immediately or after selection request went through
+	 * Runs fn once every selection the customer made has reached the server: answers still waiting
+	 * for their typing delay are sent now, and fn waits for the whole selection queue (uploads
+	 * included). Runs fn immediately when nothing is pending.
+	 *
+	 * It used to wait for the NEXT serverResponseReceived only - with two selections queued, add to
+	 * cart ran after the first; an upload never counted at all; and a text answer still inside its
+	 * typing delay went out after the cart was already checked (or not at all).
+	 *
 	 * @param {function} fn
 	 */
 	configurator.queueRequest = function(fn) {
-		if (configurator.requestInProgress) {
-			cbj(document).one('serverResponseReceived', fn);
-		}
-		else {
+
+		configurator.flushScheduledSelectionSends();
+
+		if (queuedSelectionRequests === 0) {
 			fn();
+			return;
 		}
+
+		const waitForQueue = async function() {
+			// A response handler may queue another selection (the conflict confirmation does), so
+			// wait until the queue is really empty, not just until the tail seen first is done.
+			let awaited = null;
+			while (queuedSelectionRequests > 0 && selectionSendChain && selectionSendChain !== awaited) {
+				awaited = selectionSendChain;
+				await awaited;
+			}
+		};
+
+		waitForQueue().then(function() {
+			fn();
+		});
+
 	};
 
 	/**
@@ -359,6 +868,30 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	};
 
 	/**
+	 * Re-seeds the client store from the `#configurator-data` blob of the currently rendered page.
+	 *
+	 * The store is a singleton, seeded once on first use. When switchPage injects a different page's
+	 * HTML (via getPageHtml) the DOM gets a fresh `#configurator-data` blob (new pageId, the new page's
+	 * questions, current selections/pricing), but the store keeps the previously seeded state. That
+	 * leaves getPageId() returning the old page's id, so makeSelection sends a stale pageId and the
+	 * server computes item visibility for the wrong page - newly applying questions on the page the
+	 * user is actually on never get un-greyed until a full reload. Replacing the store from the fresh
+	 * blob keeps pageId (and the page-scoped data that hangs off it) in sync with the rendered page.
+	 */
+	configurator.reseedStoreFromDom = function() {
+		var attr = cbj('#configurator-data').attr('data-json');
+		if (!attr) {
+			return;
+		}
+		try {
+			configurator.replaceConfiguratorData(JSON.parse(attr));
+		}
+		catch (e) {
+			console.warn('Could not re-seed configurator store from injected page data.', e);
+		}
+	};
+
+	/**
 	 * Refreshes the configurator page view, showing the page as requested by param pageId.
 	 *
 	 * @param {Number} pageId
@@ -378,14 +911,22 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			'getPageHtml',
 			{pageId: pageId},
 			function() {
+				// The injected HTML carries a fresh #configurator-data blob for the new page. Sync the
+				// store to it before anything downstream reads pageId (page switch handlers, and every
+				// subsequent makeSelection call that sends pageId to the server).
+				configurator.reseedStoreFromDom();
 				cbj(document).trigger('cbPageSwitchEnd', [pageId]);
 				if (!configurator.noScroll) {
 					configurator.scrollToIfNeeded('.kenedo-view.view-configuratorpage');
 				}
 
+				// Waits for the new page's init calls to have RUN, not merely for main.js to have
+				// picked the view up. This polled `view-processed`, which is set before the init
+				// calls are even scheduled - so the callback could fire against a page whose
+				// handlers did not exist yet.
 				let interval = window.setInterval(function() {
 					let view = cbj('.kenedo-view.view-configuratorpage');
-					if (view.hasClass('view-processed')) {
+					if (view.hasClass('view-init-done')) {
 						window.clearInterval(interval);
 						if (typeof(callback) == 'function') {
 							callback();
@@ -490,6 +1031,11 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	 * Handler for dropdown changes in the currency block. Simply submits the parent form
 	 */
 	configurator.onChangeCurrency = function() {
+		// The currency block sends its form itself (configbox/currencySwitcher); this is for template
+		// overrides of the block made before it had a script of its own.
+		if (cbj(this).closest('.block-currencies[data-init-calls-once]').length) {
+			return;
+		}
 		cbj(this).closest('form').submit();
 	};
 
@@ -551,6 +1097,60 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 		// Otherwise, register the question
 		configurator.registeredQuestionTypes[type] = questionObject;
+
+	};
+
+	/**
+	 * Builds AND registers a question type from just the methods it actually needs.
+	 *
+	 * registerQuestionType deliberately requires all nine handler methods (a question of an
+	 * unregistered or incomplete type takes the whole configurator page down in initQuestions),
+	 * which forces even a purely-presentational type to write nine boilerplate no-ops. This
+	 * helper supplies the boilerplate: every required method defaults to a no-op, and the two
+	 * validation-message handlers default to the standard pattern every type ends up writing
+	 * anyway (mark the .form-group, fill/clear the question's .validation-message-target —
+	 * guarded to this type's questions only). Pass any subset of methods (plus initEach or your
+	 * own extras) to override the defaults.
+	 *
+	 * @param {string} type Name of the question type in lower case (matches data-question-type)
+	 * @param {object} methods The methods this type actually needs; merged over the defaults
+	 * @returns {object} The complete, registered question type object
+	 */
+	configurator.defineQuestionType = function(type, methods) {
+
+		const noop = function() {};
+
+		const defaults = {
+			init: noop,
+			onQuestionActivation: noop,
+			onQuestionDeactivation: noop,
+			onAnswerActivation: noop,
+			onAnswerDeactivation: noop,
+			onSystemSelectionChange: noop,
+			onValidationChange: noop,
+			onValidationMessageShown: function(event, questionId, message) {
+				const question = cbj('#question-' + questionId);
+				if (question.length === 0 || question.is('.type-' + type) === false) {
+					return;
+				}
+				question.find('.form-group').addClass('has-error');
+				question.find('.validation-message-target').html(message).show();
+			},
+			onValidationMessageCleared: function(event, questionId) {
+				const question = cbj('#question-' + questionId);
+				if (question.length === 0 || question.is('.type-' + type) === false) {
+					return;
+				}
+				question.find('.form-group').removeClass('has-error');
+				question.find('.validation-message-target').html('').hide();
+			}
+		};
+
+		const questionObject = cbj.extend({}, defaults, methods || {});
+
+		configurator.registerQuestionType(type, questionObject);
+
+		return questionObject;
 
 	};
 
@@ -622,6 +1222,14 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 					questionType.init();
 
 				});
+
+				// Every question type on the page has bound its handlers - stamp the view, because
+				// nothing else observable says so. The init runs asynchronously behind two module
+				// loads, so a rendered DOM does NOT mean the change/click handlers exist yet: a
+				// synthetic event dispatched before this point is silently lost (the input looks
+				// selected, no makeSelection fires, rules never re-evaluate). Test automation and
+				// customization JS wait for this class instead of guessing.
+				cbj('.kenedo-view.view-configuratorpage').addClass('questions-init-done');
 
 			});
 
@@ -956,6 +1564,133 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	 *
 	 * @fires serverResponseReceived
 	 */
+	/**
+	 * In-flight chain serializing makeSelection requests. Two OVERLAPPING requests race
+	 * server-side: each loads the session configuration, writes its one question and
+	 * persists the whole set back — the request that read before the other wrote wins,
+	 * and the earlier change is silently dropped (reproduced with two debounced widgets
+	 * storing in the same tick: one selection vanished on reload). Humans rarely overlap,
+	 * but two debounce timers expiring together, browser autofill, and scripted or
+	 * headless drivers do. Queueing every send after the previous response removes the
+	 * race without touching the server.
+	 *
+	 * @type {?Promise}
+	 */
+	let selectionSendChain = null;
+
+	/**
+	 * Selection requests queued and not yet finished (waiting their turn or on the wire).
+	 * @type {number}
+	 */
+	let queuedSelectionRequests = 0;
+
+	/**
+	 * Puts one selection request into the queue every makeSelection goes through - the regular
+	 * answers (sendSelectionToServer) and the upload question's file XHR (configbox/questions).
+	 * One queue per page means two requests for the cart position never overlap.
+	 *
+	 * run(finish) is called when the request's turn comes; it must call finish() exactly once when
+	 * its request is done, on success AND failure (a second call is ignored). Call finish() BEFORE
+	 * triggering serverResponseReceived, so that anything waiting on the queue (queueRequest) sees
+	 * this request as done when the response handlers have run.
+	 *
+	 * @param {function(function)} run
+	 * @returns {Promise} resolves when this request is finished
+	 */
+	configurator.enqueueSelectionRequest = function(run) {
+
+		queuedSelectionRequests += 1;
+
+		const step = function() {
+			return new Promise(function(resolve) {
+
+				let finished = false;
+
+				const finish = function() {
+					if (finished) {
+						return;
+					}
+					finished = true;
+					queuedSelectionRequests = Math.max(0, queuedSelectionRequests - 1);
+					resolve();
+				};
+
+				try {
+					run(finish);
+				}
+				catch (e) {
+					// A broken request must not wedge every later selection.
+					if (window.console && window.console.error) {
+						window.console.error('ConfigBox: a queued selection request threw', e);
+					}
+					finish();
+				}
+
+			});
+		};
+
+		// Chain with step in both branches so an unexpected rejection can never stall the
+		// queue permanently.
+		selectionSendChain = (selectionSendChain || Promise.resolve()).then(step, step);
+
+		return selectionSendChain;
+
+	};
+
+	/**
+	 * Answers whose store waits for the customer to stop typing (or dragging), keyed by question id.
+	 * @type {Object<string, {timer: number, send: function}>}
+	 */
+	const scheduledSelectionSends = {};
+
+	/**
+	 * Stores a selection after delayMs unless the same key is scheduled again first (the typing
+	 * delay of text boxes, text areas, sliders and the colour picker). Per key on purpose: with one
+	 * shared timeout, answering a second text box within the delay cancelled the first one's
+	 * pending store and that answer was silently lost.
+	 *
+	 * Unlike a bare setTimeout, the configurator knows about the pending store: isSettled() answers
+	 * false while it waits, and flushScheduledSelectionSends() sends it at once - add to cart, page
+	 * navigation and an upload do so before they act, so a quickly typed answer is never left behind.
+	 *
+	 * @param {string|number} key - usually the question id
+	 * @param {function} send - does the actual store (typically calls sendSelectionToServer)
+	 * @param {number} delayMs
+	 */
+	configurator.scheduleSelectionSend = function(key, send, delayMs) {
+
+		if (scheduledSelectionSends[key]) {
+			window.clearTimeout(scheduledSelectionSends[key].timer);
+		}
+
+		const timer = window.setTimeout(function() {
+			delete scheduledSelectionSends[key];
+			send();
+		}, delayMs);
+
+		scheduledSelectionSends[key] = {timer: timer, send: send};
+
+	};
+
+	/**
+	 * Sends every scheduled store now instead of waiting for its delay.
+	 */
+	configurator.flushScheduledSelectionSends = function() {
+		Object.keys(scheduledSelectionSends).forEach(function(key) {
+			const pending = scheduledSelectionSends[key];
+			window.clearTimeout(pending.timer);
+			delete scheduledSelectionSends[key];
+			pending.send();
+		});
+	};
+
+	/**
+	 * @returns {boolean} true while a scheduled store waits for its delay
+	 */
+	configurator.hasScheduledSelectionSends = function() {
+		return Object.keys(scheduledSelectionSends).length !== 0;
+	};
+
 	configurator.sendSelectionToServer = function(questionId, selection, confirmed) {
 
 		cbj(document).trigger('serverRequestSent');
@@ -963,27 +1698,50 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 		// Update the visualization immediately for better responsiveness
 		configurator.blockVisualization.updateVisualization(null, questionId, parseInt(selection));
 
-		cbrequire(['configbox/server'], function(server) {
+		configurator.enqueueSelectionRequest(function(finish) {
 
-			var data = {
-				languageTag:		server.config.languageTag,
-				questionId: 		questionId,
-				selection: 			selection,
-				confirmed: 			(confirmed) ? '1':'0',
-				cart_position_id: 	configurator.getCartPositionId(),
-				productId: 			configurator.getProductId(),
-				pageId: 			configurator.getPageId()
-			};
+			cbrequire(['configbox/server'], function(server) {
 
-			server.makeRequest('configuratorpage', 'makeSelection', data)
+				const data = {
+					languageTag:		server.config.languageTag,
+					questionId: 		questionId,
+					selection: 			selection,
+					confirmed: 			(confirmed) ? '1':'0',
+					cart_position_id: 	configurator.getCartPositionId(),
+					productId: 			configurator.getProductId(),
+					pageId: 			configurator.getPageId()
+				};
 
-				.done(function(response) {
-					/**
-					 * @event serverResponseReceived
-					 * @property {JsonResponses.configuratorUpdates} response
-					 */
-					cbj(document).trigger('serverResponseReceived', [response]);
-				});
+				server.makeRequest('configuratorpage', 'makeSelection', data)
+
+					// Release the queue on success AND failure - a failed request must not
+					// wedge every later selection. Registered BEFORE the handler below on
+					// purpose: jQuery runs a deferred's callbacks in the order they were added
+					// and stops at the first one that throws, so with the order reversed a
+					// handler exception left the queue stuck for the rest of the page's life -
+					// radios checked, nothing sent.
+					.always(function() {
+						finish();
+					})
+
+					.done(function(response) {
+						/**
+						 * @event serverResponseReceived
+						 * @property {JsonResponses.configuratorUpdates} response
+						 */
+						try {
+							cbj(document).trigger('serverResponseReceived', [response]);
+						}
+						catch (e) {
+							// One handler's bug must not take the others, the in-flight
+							// counter or the next selection with it.
+							if (window.console && window.console.error) {
+								window.console.error('ConfigBox: a serverResponseReceived handler threw', e);
+							}
+						}
+					});
+
+			});
 
 		});
 
@@ -1036,6 +1794,12 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			configurator.updateSelection(data.requestedChange.questionId, data.requestedChange.selection, data.requestedChange.outputValue, 'user');
 		}
 
+		// Fold the whole server response into the store in one atomic step: the confirmed selection,
+		// the new pricing, and the missing page/product selection sets. This is what keeps the client
+		// state maintained through interactions (previously these drifted out of sync). The event-firing
+		// below still reads straight from `data` — it drives the DOM/visual side, the store drives state.
+		store.getStore().dispatch(store.actions.mergeServerResponse(data));
+
 		// Apply new validation values
 		if (data.validationValues) {
 			configurator.processValidationUpdate(data.validationValues);
@@ -1060,7 +1824,7 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			cbj(document).trigger('cbPricingChange', [data.pricing]);
 		}
 
-		configurator.setConfiguratorDataItem('missingPageSelections', data.missingPageSelections);
+		// (missingPageSelections is already committed to the store by the mergeServerResponse above.)
 
 		// Deal with required questions and the page blocker
 		if (data.missingPageSelections.length) {
@@ -1077,7 +1841,7 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			cbj(document).trigger('cbRequiredPageSelectionsMade');
 		}
 
-		configurator.setConfiguratorDataItem('missingProductSelections', data.missingProductSelections);
+		// (missingProductSelections is already committed to the store by the mergeServerResponse above.)
 
 		if (data.missingProductSelections.length) {
 			/**
@@ -1207,9 +1971,27 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	 */
 	configurator.processItemVisibility = function(itemVisibility) {
 
-		var questions = configurator.getConfiguratorData('questions');
+		const questions = configurator.getConfiguratorData('questions');
+
+		// The questions this response brings back. A question type's activation handler enables
+		// every input of the question (radio buttons, check boxes, drop-downs alike) - including the
+		// answers a rule still rules out. Their state did not change on the server, so the loop
+		// below would say nothing about them and they stayed selectable until the page was
+		// reloaded. For these questions every answer's state is therefore applied again.
+		const activated = {};
 
 		cbj.each(itemVisibility.questions, function (questionId, applies){
+
+			// A response can belong to a page the visitor has already left: a widget's own write
+			// (a stabilizer or accessory recommendation, say) that finished after a page switch
+			// answers with the OLD page's visibility, and those questions are not in this page's
+			// data. Nothing to show or hide for them. Reading `.applies` of nothing here was a
+			// TypeError, and because it was thrown inside the response handler it never released
+			// the selection chain - every later click was accepted by the browser and sent by
+			// nobody (see sendSelectionToServer).
+			if (!questions[questionId]) {
+				return;
+			}
 
 			// Check whether visibility has changed
 			if (questions[questionId].applies !== applies) {
@@ -1218,6 +2000,7 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 				questions[questionId].applies = applies;
 
 				if (applies) {
+					activated[questionId] = true;
 					/**
 					 * @event cbQuestionActivation
 					 */
@@ -1236,9 +2019,18 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 		cbj.each(itemVisibility.answers, function(questionId, answerIds) {
 
+			// Same as above: a question (or an answer of it) this page does not carry.
+			if (!questions[questionId] || !questions[questionId].answers) {
+				return;
+			}
+
 			cbj.each(answerIds, function(answerId, applies) {
 
-				if (questions[questionId].answers[answerId].applies !== applies) {
+				if (!questions[questionId].answers[answerId]) {
+					return;
+				}
+
+				if (questions[questionId].answers[answerId].applies !== applies || activated[questionId] === true) {
 
 					// Update value in configurator page data
 					questions[questionId].answers[answerId].applies = applies;
@@ -1366,6 +2158,19 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	};
 
 	/**
+	 * The line quantity of the position being configured, as of page load — 1 on a fresh
+	 * configuration, the cart line's value when editing from the cart. A question type that
+	 * DRIVES the cart quantity reads this at init to seed its widget while the question is
+	 * still unanswered; once its selection exists, the selection carries the quantity and
+	 * the server keeps the line in step (ConfigboxQuestion::providesCartQuantity).
+	 * @returns {number} Line quantity, minimum 1
+	 */
+	configurator.getCartQuantity = function() {
+		const quantity = parseInt(configurator.getConfiguratorData('cartQuantity'));
+		return (isNaN(quantity) || quantity < 1) ? 1 : quantity;
+	};
+
+	/**
 	 * Gets you the ID of the product used on the configurator page
 	 * @returns {Number} CB product ID
 	 */
@@ -1391,12 +2196,17 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	};
 
 	/**
+	 * Returns the whole configurator client state (or one top-level key of it).
 	 *
+	 * This is a thin backward-compatible shim over the configbox/store singleton — the store is the
+	 * single source of truth for configurator state now. The legacy contract is preserved: with no key
+	 * you get the whole (flat) snapshot; with a key you get that value, and an unknown key throws.
+	 * @see module:configbox/store
 	 * @param key
 	 * @returns {*}
 	 */
 	configurator.getConfiguratorData = function(key) {
-		var data = cbj('#configurator-data').data('json');
+		var data = store.toLegacySnapshot(store.getStore().getState());
 		if (key) {
 			if (typeof(data[key]) === 'undefined') {
 				throw 'Could not find key "' + key + '" in configurator data.';
@@ -1409,21 +2219,22 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	};
 
 	/**
-	 * Replaces the configurator data with the object provided.
+	 * Replaces the entire configurator state from the object provided (legacy full-blob replace).
+	 * Dispatches through the store so the change is committed and mirrored back to the DOM.
 	 * @param {Object} data
 	 */
 	configurator.replaceConfiguratorData = function(data) {
-		cbj('#configurator-data').data('json', data);
+		store.getStore().dispatch(store.actions.replace(data));
 	};
 
 	/**
-	 *
+	 * Sets one top-level item of the configurator state (legacy single-key set). Structural keys
+	 * (pricing / missing selections / questions) are routed to their proper reducers by the store.
 	 * @param key
 	 * @param data
 	 */
 	configurator.setConfiguratorDataItem = function(key, data) {
-		var originalData = cbj('#configurator-data').data('json');
-		originalData[key] = data;
+		store.getStore().dispatch(store.actions.setItem(key, data));
 	};
 
 	/**
@@ -1433,8 +2244,8 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	 * @returns {Boolean}
 	 */
 	configurator.questionHasProperty = function (questionId, propName) {
-		var questions = configurator.getConfiguratorData('questions');
-		return (typeof(questions[questionId][propName]) !== 'undefined');
+		var s = store.getStore().getState();
+		return store.selectors.questionHasProp(s, questionId, propName);
 	};
 
 	/**
@@ -1444,19 +2255,18 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 	 * @returns {*} The value requested
 	 */
 	configurator.getQuestionPropValue = function (questionId, propName) {
+		var s = store.getStore().getState();
+		return store.selectors.questionProp(s, questionId, propName);
+	};
 
-		var questions = configurator.getConfiguratorData('questions');
-
-		if (typeof(questions[questionId]) === 'undefined') {
-			throw 'Question ID "' + questionId + '" does not exist';
-		}
-
-		if (typeof(questions[questionId][propName]) === 'undefined') {
-			throw 'Questions do not have property "' + propName + '"';
-		}
-
-		return questions[questionId][propName];
-
+	/**
+	 * Returns the configurator's Redux-style store (creating and seeding it on first use). Prefer this
+	 * over the legacy get/set accessors in new code: dispatch actions, read via getState()/selectors,
+	 * and subscribe() to react to changes.
+	 * @returns {Object} the store API (getState/select/subscribe/dispatch)
+	 */
+	configurator.getStore = function() {
+		return store.getStore();
 	};
 
 	configurator.blockPricing = {
@@ -1476,8 +2286,10 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			cbj(this).find('.pricing-configurator-page').slideToggle(100);
 
 			// Toggle the question list
+			const title = this;
 			cbj(this).closest('.configurator-page').find('.question-list').slideToggle(100,function(){
-				cbj(this).closest('.configurator-page').toggleClass('configurator-page-expanded');
+				const expanded = cbj(this).closest('.configurator-page').toggleClass('configurator-page-expanded').hasClass('configurator-page-expanded');
+				title.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 			});
 		},
 
@@ -1492,6 +2304,13 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 
 			cbj('.pricing-regular .item-quantity').html(pricing.quantity);
 			cbj('.pricing-recurring .item-quantity').html(pricing.quantity);
+
+			// A question that is the quantity ordered changes the quantity while the customer configures:
+			// the totals switch between "Net price" and "Net price for 10 items" (the per-item rows
+			// follow further down).
+			const several = (parseInt(pricing.quantity, 10) || 1) !== 1;
+			cbj('.pricing-regular .pricing-label-one, .pricing-recurring .pricing-label-one').toggle(!several);
+			cbj('.pricing-regular .pricing-label-many, .pricing-recurring .pricing-label-many').toggle(several);
 
 			cbj('.pricing-regular .pricing-per-item-total').html(pricing.total.pricePerItemFormatted);
 			cbj('.pricing-recurring .pricing-per-item-total').html(pricing.total.pricePerItemRecurringFormatted);
@@ -1631,8 +2450,9 @@ define(['cbj', 'configbox/server', 'cbj.bootstrap'], function(cbj, server) {
 			}
 			// Change
 			else {
-				// Change the output value
-				cbj('.question-item-outputvalue-' + questionId ).html(outputValue);
+				// Change the output value. It is plain text (a text answer is what the visitor typed), so
+				// it goes in as text, never as markup.
+				cbj('.question-item-outputvalue-' + questionId ).text(outputValue);
 				// Show in case item is hidden
 				cbj('.hidden-item.question-item-' + questionId ).slideDown(100, function(){
 					cbj(this).removeClass('hidden-item');

@@ -2,6 +2,45 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <event name="controller_action_predispatch">
-        <observer name="init_kenedo" instance="Rovexo\Configbox\Observer\InitKenedo"/>
+        <observer name="init_kenedo" instance="Rovexo\Cbx\Observer\InitKenedo"/>
+    </event>
+
+    <!-- Carry the ConfigBox product picked in the Customizable Options grid onto the product's
+         own `configbox_product_id` attribute, in EVERY area. Deleting no longer needs an
+         observer of its own: the value is product data, so Magento removes it with the product
+         and copies it on duplicate. ProductSave is safe outside the admin — it only writes when
+         the save actually carries a picked value, and only clears the mapping when the product
+         is saved WITH options but without a ConfigBox one. -->
+    <event name="catalog_product_save_after">
+        <observer name="map_cb_product" instance="Rovexo\Cbx\Observer\ProductSave"/>
+    </event>
+    <!-- Flush Cache Storage / bin/magento cache:flush -->
+    <event name="adminhtml_cache_flush_all">
+        <observer name="configbox_cache_flush_all" instance="Rovexo\Cbx\Observer\CacheFlush"/>
+    </event>
+    <!-- Flush Magento Cache / bin/magento cache:clean -->
+    <event name="adminhtml_cache_flush_system">
+        <observer name="configbox_cache_flush_system" instance="Rovexo\Cbx\Observer\CacheFlush"/>
+    </event>
+
+    <!-- The ConfigBox mirror of a Magento order follows its status, payment and shipment. -->
+    <event name="sales_order_save_commit_after">
+        <observer name="configbox_host_order" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>
+    </event>
+    <event name="sales_order_shipment_save_commit_after">
+        <observer name="configbox_host_order_shipment" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>
+    </event>
+    <event name="sales_order_shipment_track_save_commit_after">
+        <observer name="configbox_host_order_track" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>
+    </event>
+
+    <!-- A ConfigBox question can be the quantity ordered: it follows the cart line's quantity. -->
+    <event name="sales_quote_item_qty_set_after">
+        <observer name="configbox_cart_quantity" instance="Rovexo\Cbx\Observer\CartQuantityChanged"/>
+    </event>
+
+    <!-- Sample data only: its orders send no mail. -->
+    <event name="sales_model_service_quote_submit_before">
+        <observer name="configbox_seed_order_without_mail" instance="Rovexo\Cbx\Observer\SeedOrderWithoutMail"/>
     </event>
 </config>

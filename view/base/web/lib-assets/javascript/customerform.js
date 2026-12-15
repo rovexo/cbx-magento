@@ -1,9 +1,90 @@
 /**
  * @module configbox/customerform
  */
-define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
+define(['cbj', 'bootstrap', 'configbox/tomselect'], function(cbj, bootstrap, tomselect) {
 
 	"use strict";
+
+	/**
+	 * Re-syncs a Tom Select-enhanced <select> with its current <option>s. The cascade handlers below rebuild the
+	 * option list via AJAX (.html('')/.append(...)); Tom Select caches its options internally, so it must be told
+	 * to re-read them. This is the Tom Select equivalent of the old Chosen 'chosen:updated' trigger.
+	 *
+	 * We clearOptions() first because sync() only ADDS options found in the DOM - it does not remove ones that were
+	 * deleted (e.g. the previous country's states). Without the clear, stale options accumulate and a leftover
+	 * selection can stick. clearOptions() + sync() makes Tom Select mirror the DOM exactly, including the current value.
+	 *
+	 * @param {jQuery} jqSelect
+	 */
+	function refreshDropdown(jqSelect) {
+
+		const el = jqSelect.get(0);
+
+		if (!el || !el.tomselect) {
+			return;
+		}
+
+		// Whether a search box is warranted can change with the option list, and this is the place where the
+		// option list changes: the state dropdown is enhanced while it still holds "select a country first" —
+		// one option, no search — and comes back from the cascade with fifty. Tom Select decides about its
+		// control input when it is constructed and offers no way to add one later, so when the verdict flips
+		// the instance is rebuilt. The selected value survives it.
+		if (tomselect.wantsSearch(el) !== tomselect.hasSearch(el)) {
+
+			const value = el.value;
+			const options = el.innerHTML;
+
+			el.tomselect.destroy();
+
+			// destroy() restores the markup Tom Select captured when it was constructed. For the state dropdown
+			// that markup is "select a country first" — precisely the options the cascade has just replaced — so
+			// the freshly fetched list has to be put back before the new instance reads it.
+			el.innerHTML = options;
+			el.value = value;
+
+			tomselect.enhance(el);
+
+			return;
+		}
+
+		el.tomselect.clearOptions();
+		el.tomselect.sync();
+	}
+
+	/**
+	 * A cascade select's own change: when the browser's address auto-fill set the <select>, its Tom
+	 * Select still shows the old value and is re-synced. When the customer picked the option in the
+	 * Tom Select, both agree and nothing is done - re-syncing an instance that still has the focus
+	 * reopens its list right after the choice.
+	 *
+	 * @param {jQuery} jqSelect
+	 */
+	function refreshIfFilledOutside(jqSelect) {
+		const el = jqSelect.get(0);
+		if (!el || !el.tomselect || String(el.tomselect.getValue()) === String(el.value)) {
+			return;
+		}
+		refreshDropdown(jqSelect);
+	}
+
+	/**
+	 * Empties a cascade dropdown but keeps its "please choose" option (value 0), selected. The
+	 * rebuilds used to wipe it with everything else, which silently made the first REAL entry the
+	 * select's value: whichever state sorts first was what posted when the customer never touched
+	 * the field - a choice made by sort order, not by the customer - while a required-field check
+	 * could no longer fire. The placeholder's label is whatever the server rendered (translated),
+	 * captured before the wipe so it survives any number of rebuilds.
+	 *
+	 * @param {jQuery} jqSelect
+	 */
+	function resetOptions(jqSelect) {
+		// The server stamps the right label as data-placeholder (helpers/country.php); the markup's
+		// own option-0 is the fallback, but its text can be stale ("Select a country first" on a
+		// state select that now has a country).
+		const placeholderText = jqSelect.data('placeholder') || jqSelect.find('option[value="0"]').first().text();
+		jqSelect.html('');
+		jqSelect.append(cbj('<option>', {value: '0', text: placeholderText, selected: true}));
+	}
 
 	/**
 	 * @exports configbox/customerform
@@ -17,8 +98,31 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 			})
 
 
-			cbj('.view-customerform .chosen-dropdown').chosen({
-				disable_search_threshold: 10
+			// Enhance the form's selects with Tom Select (BS5 theme). Idempotent: Tom Select stores its instance on
+			// element.tomselect, so already-enhanced selects (initCustomerFormEach re-runs on XHR re-injection, and the
+			// admin's own initChosenDropdowns may also target .chosen-dropdown) are skipped.
+			// Selects only: Tom Select gives its wrapper the select's classes, so once another module has enhanced
+			// one first (the time zone select, configbox/timezone), its wrapper matches the class too - and has no
+			// options, which threw and left the form without its Save handler.
+			cbj('.view-customerform select.chosen-dropdown').each(function() {
+				tomselect.enhance(this);
+			});
+		},
+
+		/**
+		 * The storefront's other address forms - the customer area's address book, the partner area's
+		 * customer form and application, the company account request - use the same country, state,
+		 * county and city selects (helpers/country.php) and the cascade below; this makes them the same
+		 * searchable Tom Selects. Idempotent, like initCustomerFormEach.
+		 */
+		initAddressSelectsEach: function() {
+			cbj('.commerce2-partner-view select.chosen-dropdown').each(function() {
+				// Searchable from the start, however short the list is now: a state select holds one
+				// "choose a country first" option until the cascade fills it. Built without a search
+				// box, refreshDropdown() would rebuild it once the list grows, under the customer's
+				// hands (a rebuilt instance came up with its list open again).
+				this.dataset.alwaysSearch = '1';
+				tomselect.enhance(this);
 			});
 		},
 
@@ -33,28 +137,54 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 				}
 				else {
 
-					// Copy over billing to delivery (but only if user didn't toggle before)
-					if (cbj(this).data('got-toggled') === 'undefined') {
+					// Copy over billing to delivery (but only the first time the user un-checks 'same as billing').
+					// .data('got-toggled') is unset (=== undefined) on the first toggle, so a plain truthiness check
+					// gates the one-time copy. (The old code compared against the string 'undefined', which was never
+					// true, so the copy never ran.)
+					if (!cbj(this).data('got-toggled')) {
 
 						cbj(this).data('got-toggled', true);
 
 						let customerFields = cbj(this).closest('.view-customerform').data('customer-fields');
 						let formType = cbj(this).closest('.view-customerform').find('#form_type').val();
 
-						// Copy info over from billing
+						// Copy info over from billing (each shipping_* field has a billing_* pendant)
 						for (let key in customerFields) {
 							if (customerFields.hasOwnProperty(key)) {
 								let obj = customerFields[key];
-								if (obj['show_' + formType] == '1') {
-									if (cbj('#'+obj.field_name).length && cbj('#billing'+obj.field_name).length) {
-										let billingFieldValue = cbj('#billing'+obj.field_name).val();
-										cbj('input[name='+obj.field_name+']').val(billingFieldValue);
+								if (obj['show_' + formType] == '1' && obj.field_name.indexOf('shipping_') === 0) {
+
+									let billingField = cbj('#' + obj.field_name.replace(/^shipping_/, 'billing_'));
+									let deliveryField = cbj('#' + obj.field_name);
+
+									if (deliveryField.length && billingField.length) {
+
+										if (deliveryField.is('select')) {
+											// Selects (salutation/country/state/county) can hold a different option set than
+											// their billing pendant (the cascades rebuild state/county per country). Clone the
+											// billing select's options AND value so the copied value is always selectable -
+											// this mirrors billing exactly without racing the country->state->county AJAX chain.
+											deliveryField.html(billingField.html());
+											deliveryField.val(billingField.val());
+											// Re-sync Tom Select with the cloned options + value
+											refreshDropdown(deliveryField);
+										}
+										else {
+											deliveryField.val(billingField.val());
+										}
+
 									}
 								}
 							}
 						}
 
 					}
+
+					// The copied values are as valid as their billing originals - clear any stale invalid marks
+					const shippingSection = cbj(this).closest('.customer-form-sections').find('.customer-form-section-delivery');
+					shippingSection.find('.is-invalid').removeClass('is-invalid');
+					shippingSection.find('.customer-field').removeClass('invalid');
+					shippingSection.find('.invalid-feedback').text('');
 
 					// Make the delivery fields show up
 					cbj(this).closest('.customer-form-sections').addClass('show-delivery-fields');
@@ -95,26 +225,35 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 
 				cbrequire(['configbox/server'], function (server) {
 
+					// requestLogin resolves a CbResponse for every status now (401 on a bad password), so
+					// there is one path and no `errorMessage` key to remember.
 					server.requestLogin(username, password)
 
-						.done(function(response){
-							if (response.success === false) {
-								if (wrapper.find('.login-box .feedback').length !== 0) {
-									wrapper.find('.login-box .feedback').text(response.errorMessage);
+						.then(function(response) {
+
+							if (!response.ok) {
+								wrapper.find('.login-box .form-control').addClass('is-invalid');
+								const feedback = wrapper.find('.login-box .feedback');
+								if (feedback.length !== 0) {
+									feedback.text(response.errors.join(' '));
 								}
 								else {
-									window.alert(response.errorMessage);
+									window.alert(response.errors.join('\n'));
 								}
+								return;
 							}
-							else {
-								cbj(document).trigger('cbLogin');
-								let refreshUrl = wrapper.closest('.view-customerform').data('view-url');
-								wrapper.closest('.view-customerform').load(refreshUrl, function() {
-									cbj(document).trigger('cbViewInjected');
-								});
-							}
+
+							cbj(document).trigger('cbLogin');
+							let refreshUrl = wrapper.closest('.view-customerform').data('view-url');
+							wrapper.closest('.view-customerform').load(refreshUrl, function() {
+								cbj(document).trigger('cbViewInjected');
+							});
+
 						})
-						.always(function(){
+						.catch(function() {
+							window.alert(wrapper.find('.login-box').data('text-send-failed') || 'The sign-in could not be sent. Please check your connection and try again.');
+						})
+						.then(function() {
 							wrapper.find('.login-box .processing').removeClass('processing');
 						});
 
@@ -145,12 +284,19 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 
 			// Keystrokes in text fields remove the invalid-flag
 			cbj(document).on('keyup', '.view-customerform .customer-field .form-control', function() {
-				cbj(this).closest('.customer-field').removeClass('invalid');
+				cbj(this).removeClass('is-invalid');
+				cbj(this).closest('.customer-field').removeClass('invalid').find('.invalid-feedback').text('');
 			});
 
 			// Changes in dropdowns remove the invalid-flag
 			cbj(document).on('change', '.view-customerform .customer-field select', function() {
-				cbj(this).closest('.customer-field').removeClass('invalid');
+				cbj(this).removeClass('is-invalid');
+				cbj(this).closest('.customer-field').removeClass('invalid').find('.invalid-feedback').text('');
+			});
+
+			// Typing in the login/recovery boxes clears a failed attempt's invalid marks
+			cbj(document).on('keyup', '.recurring-customer-login .form-control', function() {
+				cbj(this).closest('.login-box, .recover-box, .change-password-box').find('.is-invalid').removeClass('is-invalid');
 			});
 
 			// Clicks on 'Recover Password' make the server send out an email with a code and the next panel appears
@@ -287,8 +433,8 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 			// CUSTOMER FORM: If a country dropdown changes, it updates the state dropdown
 			cbj(document).on('change', 'select.updates-states', function() {
 
-				// In case the change was triggered by the browser's address auto-fill, update the chosen dropdown
-				cbj(this).trigger('chosen:updated');
+				// In case the change was triggered by the browser's address auto-fill, update the enhanced dropdown
+				refreshIfFilledOutside(cbj(this));
 
 				// Get the selected ID
 				let countryId = parseInt(cbj(this).val());
@@ -308,7 +454,8 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 				if (countryId === 0) {
 					stateDropdown.html('<option value="0" selected="selected"></option>');
 					stateDropdown.prop('disabled', true);
-					stateDropdown.trigger('chosen:updated').trigger('change');
+					refreshDropdown(stateDropdown);
+					stateDropdown.trigger('change');
 					return;
 				}
 
@@ -319,7 +466,8 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 						.done(function(states) {
 
 							// Remove any existing options and un-disable it
-							stateDropdown.html('').prop('disabled', false);
+							resetOptions(stateDropdown);
+							stateDropdown.prop('disabled', false);
 
 							// Mark the field in case we got no options for it
 							if (states.length === 0) {
@@ -334,8 +482,9 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 								stateDropdown.append('<option value="'+item.id+'">'+item.name+'</option>');
 							});
 
-							// Dispatch the events for chosen:updated/change
-							stateDropdown.trigger('chosen:updated').trigger('change');
+							// Re-sync Tom Select with the new options, then dispatch change to drive the next cascade
+							refreshDropdown(stateDropdown);
+							stateDropdown.trigger('change');
 
 						});
 
@@ -344,10 +493,10 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 			});
 
 			// CUSTOMER FORM: If a state dropdown changes, it updates the county dropdown
-			cbj(document).on('change', '.view-customerform select.updates-counties', function() {
+			cbj(document).on('change', '.view-customerform select.updates-counties, .commerce2-partner-view select.updates-counties', function() {
 
-				// In case the change was triggered by the browser's address auto-fill, update the chosen dropdown
-				cbj(this).trigger('chosen:updated');
+				// In case the change was triggered by the browser's address auto-fill, update the enhanced dropdown
+				refreshIfFilledOutside(cbj(this));
 
 				// Get the selected ID
 				let stateId = parseInt(cbj(this).val());
@@ -367,7 +516,8 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 				if (stateId === 0) {
 					countyDropdown.html('<option value="0" selected="selected"></option>');
 					countyDropdown.prop('disabled', true);
-					countyDropdown.trigger('chosen:updated').trigger('change');
+					refreshDropdown(countyDropdown);
+					countyDropdown.trigger('change');
 					return;
 				}
 
@@ -378,7 +528,8 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 						.done(function(counties) {
 
 							// Remove any existing options and un-disable it
-							countyDropdown.html('').prop('disabled', false);
+							resetOptions(countyDropdown);
+							countyDropdown.prop('disabled', false);
 
 							// Mark the field in case we got no options for it
 							if (counties.length === 0) {
@@ -393,8 +544,9 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 								countyDropdown.append('<option value="'+county.id+'">'+county.county_name+'</option>');
 							});
 
-							// Dispatch the events for chosen:updated/change
-							countyDropdown.trigger('chosen:updated').trigger('change');
+							// Re-sync Tom Select with the new options, then dispatch change to drive the next cascade
+							refreshDropdown(countyDropdown);
+							countyDropdown.trigger('change');
 
 						});
 				});
@@ -402,10 +554,14 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 			});
 
 			// CUSTOMER FORM: If a county dropdown changes, it updates the connected city dropdown
-			cbj(document).on('change', '.view-customerform select.updates-cities', function() {
+			cbj(document).on('change', '.view-customerform select.updates-cities, .commerce2-partner-view select.updates-cities', function() {
 
-				// In case the change was triggered by the browser's address auto-fill, update the chosen dropdown
-				cbj(this).trigger('chosen:updated');
+				// The form the selects are in - the shop's customer form or one of the storefront's
+				// address forms; the city's text field is found within it.
+				const form = cbj(this).closest('.view-customerform, .commerce2-partner-view');
+
+				// In case the change was triggered by the browser's address auto-fill, update the enhanced dropdown
+				refreshIfFilledOutside(cbj(this));
 
 				// Get the selected ID
 				let countyId = parseInt(cbj(this).val());
@@ -422,13 +578,15 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 
 				if (countyId === 0) {
 					// Unselect a possible value in the city dropdown
-					cityDropdown.val('0').trigger('chosen:updated').trigger('change');
+					cityDropdown.val('0');
+					refreshDropdown(cityDropdown);
+					cityDropdown.trigger('change');
 					// Mark it as not used
 					cityDropdown.closest('.customer-field').addClass('uses-textfield-instead');
 					// Get the CSS class part for the city text field
-					let textField = citySelectId.replace('_id', '');
+					let textField = citySelectId.replace(/_id$/, '');
 					// Remove the unused mark - this should make the city text field input appear
-					cityDropdown.closest('.view-customerform').find('.customer-field-'+textField).removeClass('uses-dropdown-instead');
+					form.find('.customer-field-'+textField).removeClass('uses-dropdown-instead');
 					return;
 				}
 
@@ -439,18 +597,21 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 						.done(function (cities) {
 
 							// Remove any existing options and un-disable it
-							cityDropdown.html('').prop('disabled', false);
+							resetOptions(cityDropdown);
+							cityDropdown.prop('disabled', false);
 
 							// If there are no cities for that county, remove any existing city options and show the city textfield
 							if (cities.length === 0) {
 								// Unselect a possible value in the city dropdown
-								cityDropdown.val('0').trigger('chosen:updated').trigger('change');
+								cityDropdown.val('0');
+								refreshDropdown(cityDropdown);
+								cityDropdown.trigger('change');
 								// Mark it as not used
 								cityDropdown.closest('.customer-field').addClass('uses-textfield-instead');
 								// Get the CSS class part for the city text field
-								let textField = citySelectId.replace('_id', '');
+								let textField = citySelectId.replace(/_id$/, '');
 								// Remove the unused mark - this should make the city text field input appear
-								cityDropdown.closest('.view-customerform').find('.customer-field-' + textField).removeClass('uses-dropdown-instead');
+								form.find('.customer-field-' + textField).removeClass('uses-dropdown-instead');
 								return;
 							}
 
@@ -458,19 +619,20 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 							cityDropdown.closest('.customer-field').removeClass('has-no-data uses-textfield-instead');
 
 							// Get the CSS class part for the city text field..
-							let cityFieldName = citySelectId.replace('_id', '');
+							let cityFieldName = citySelectId.replace(/_id$/, '');
 							// .. empty the value in city text field
-							cbj('#' + cityFieldName).val('');
+							form.find('.customer-field-' + cityFieldName + ' input[type="text"]').val('');
 							// ..and hide the text field block
-							cityDropdown.closest('.view-customerform').find('.customer-field-' + cityFieldName).addClass('uses-dropdown-instead');
+							form.find('.customer-field-' + cityFieldName).addClass('uses-dropdown-instead');
 
 							// Loop and add the options
 							cbj.each(cities, function(i, city) {
 								cityDropdown.append('<option value="'+city.id+'">'+city.city_name+'</option>');
 							});
 
-							// Dispatch the events for chosen:updated/change
-							cityDropdown.trigger('change').trigger('chosen:updated');
+							// Re-sync Tom Select with the new options, then dispatch change
+							refreshDropdown(cityDropdown);
+							cityDropdown.trigger('change');
 
 						});
 
@@ -511,11 +673,11 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 
 			});
 
-			// If delivery is same, replace any delivery values with their billing counterparts
-			if (customerData.samedelivery === '1') {
+			// If shipping is same as billing, replace any shipping values with their billing counterparts
+			if (customerData.shipping_same_as_billing === '1') {
 				cbj.each(customerData, function(fieldName, value) {
-					if (fieldName.indexOf('billing') === 0) {
-						let pendant = fieldName.substr(7);
+					if (fieldName.indexOf('billing_') === 0) {
+						let pendant = fieldName.replace(/^billing_/, 'shipping_');
 
 						if (typeof(customerData[pendant]) !== 'undefined') {
 							customerData[pendant] = value;
@@ -529,25 +691,27 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 		},
 
 		/**
-		 * Shows validation issues in customer form
+		 * Shows validation issues in customer form, Bootstrap-style: the field's control gets
+		 * .is-invalid and the message lands in the field's .invalid-feedback element.
 		 * @param {(Array|JsonResponses.storeCustomerResponseData.validationIssues)} issues
 		 * @see ConfigboxViewCustomerform
 		 */
 		displayValidationIssues : function(issues) {
 
-			// Remove any css flags for invalid fields
-			cbj('.view-customerform .customer-field:visible').removeClass('invalid').addClass('valid');
+			// Start from a clean slate
+			module.removeValidationIssues();
 
-			// Set flags for fields with issues, set the issue message
+			// Flag the fields with issues, write the issue message. The envelope's problem details
+			// name the field `field`; the model's own issue arrays say `fieldName` - accept both, so
+			// customization code passing the model shape keeps working.
 			for (let i in issues) {
 				if (issues.hasOwnProperty(i)) {
-					cbj('.customer-field-'+issues[i].fieldName).removeClass('valid').addClass('invalid');
-					cbj('.customer-field-'+issues[i].fieldName).find('.validation-tooltip').data('message', issues[i].message);
+					const field = cbj('.customer-field-' + (issues[i].field || issues[i].fieldName));
+					field.addClass('invalid');
+					field.find('.form-control, select').addClass('is-invalid');
+					field.find('.invalid-feedback').text(issues[i].message);
 				}
 			}
-
-			// Set up the tooltips
-			module.initValidationTooltips();
 
 		},
 
@@ -555,31 +719,10 @@ define(['cbj', 'bootstrap', 'cbj.chosen'], function(cbj, bootstrap) {
 		 * Removes any shown validation issues
 		 */
 		removeValidationIssues : function() {
-			// Remove any css flags for invalid fields
-			cbj('.view-customerform .customer-field:visible').removeClass('invalid').removeClass('valid');
-			cbj('.view-customerform .validation-tooltip').data('message', '');
-			module.initValidationTooltips();
-		},
-
-		/**
-		 * Initializes tooltips on the customer data form
-		 */
-		initValidationTooltips : function() {
-
-			cbj('.validation-tooltip').each(function() {
-				// ..and init the popovers (doing some settings unless instructed otherwise in data attributes)
-				let settings = {
-					customClass: 'cb-content validation-tooltip',
-					animation: false,
-					trigger: 'hover',
-					html: (typeof (cbj(this).data('html')) !== 'undefined') ? cbj(this).data('html') : true,
-					content: cbj(this).data('message') || '',
-				};
-
-				new bootstrap.Popover(cbj(this).get(0), settings);
-
-			});
-
+			const scope = cbj('.view-customerform');
+			scope.find('.customer-field').removeClass('invalid');
+			scope.find('.is-invalid').removeClass('is-invalid');
+			scope.find('.invalid-feedback').text('');
 		}
 
 	};

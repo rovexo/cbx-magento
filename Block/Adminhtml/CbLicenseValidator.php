@@ -1,9 +1,7 @@
 <?php
 
-namespace Rovexo\Configbox\Block\Adminhtml;
+namespace Rovexo\Cbx\Block\Adminhtml;
 
-use Exception;
-use KenedoModel;
 use Magento\Backend\Model\Auth\Session;
 use Magento\Backend\Model\UrlInterface;
 use Magento\Framework\Data\Form\FormKey;
@@ -13,7 +11,7 @@ use Magento\Framework\View\Element\Template;
  * Class CbLicenseValidator
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -38,7 +36,7 @@ class CbLicenseValidator extends Template
         Template\Context $context,
         UrlInterface $backendUrl,
         FormKey $formKey,
-        array $data = array()
+        array $data = []
     ) {
         parent::__construct($context, $data);
         $this->_authSession = $authSession;
@@ -57,18 +55,19 @@ class CbLicenseValidator extends Template
     }
 
     /**
-     * Check if CB License is expired
+     * Whether the licence has expired, past its grace period: what the stored entitlement says
+     * (ConfigboxLicense), without a call to the licence server.
+     *
+     * This block is on EVERY admin page, so nothing that goes wrong here may reach the page - also not
+     * an \Error, which a component of another version than this module raises.
      *
      * @return bool
-     * @throws Exception
      */
     public function isCbLicenseExpired()
     {
         try {
-            $cbAdminDashboard = KenedoModel::getModel('ConfigboxModelAdmindashboard');
-            return $cbAdminDashboard->isLicenseExpired();
-        }
-        catch(Exception $e) {
+            return \ConfigboxLicense::getState() === 'expired';
+        } catch (\Throwable $e) {
             return false;
         }
     }
@@ -80,11 +79,11 @@ class CbLicenseValidator extends Template
      */
     public function getLicenseUrl()
     {
-        $params = array(
+        $params = [
             'option' => 'com_configbox',
             'controller' => 'adminlicense',
             'form_key' => $this->_formKey->getFormKey()
-        );
+        ];
         return $this->_backendUrl->getUrl('configbox/admin/index', $params);
     }
 }

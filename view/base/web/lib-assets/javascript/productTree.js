@@ -1,7 +1,7 @@
 /**
  * @module configbox/productTree
  */
-define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(server, kenedo, cbj) {
+define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'configbox/tomselect'], function(server, kenedo, cbj, cbjUi, tomselect) {
 	"use strict";
 
 	/**
@@ -11,13 +11,13 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 		initProductTreeOnce: function () {
 
-			// Product listing filter: Changes reload the
+			// Product list filter: Changes reload the
 			cbj(document).on('change', '.view-adminproducttree #product_tree_list_id', function() {
 
 				var listId = cbj(this).val();
-				var url = cbj(this).closest('.view-adminproducttree').find('.product-list').data('update-url');
+				var url = cbj(this).closest('.view-adminproducttree').find('.cb-tree-product-list').data('update-url');
 
-				cbj(this).closest('.product-tree-wrapper').load(url, {list_id: listId}, function(msg, textStatus) {
+				cbj(this).closest('.cb-tree-wrapper').load(url, {list_id: listId}, function(msg, textStatus) {
 
 					if (textStatus === 'error') {
 						window.alert('System Error!');
@@ -34,15 +34,15 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 				var searchText = cbj(this).val().toLowerCase();
 
-				cbj('.product-edit-link').each(function() {
+				cbj('.cb-tree-product-edit').each(function() {
 
 					var title = cbj(this).text().toLowerCase();
 
 					if (title.indexOf(searchText) === -1) {
-						cbj(this).closest('.product-item').hide();
+						cbj(this).closest('.cb-tree-product').hide();
 					}
 					else {
-						cbj(this).closest('.product-item').show();
+						cbj(this).closest('.cb-tree-product').show();
 					}
 
 				});
@@ -50,29 +50,33 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 			});
 
 			// Tree toggles for the product tree
-			cbj(document).on('click', '.view-adminproducttree .sub-list-trigger', function() {
+			cbj(document).on('click', '.view-adminproducttree .cb-tree-trigger', function() {
 
 				if (cbj(this).is('.trigger-opened')) {
 					cbj(this).removeClass('trigger-opened');
-					cbj(this).siblings('.sub-list').removeClass('list-opened');
+					cbj(this).siblings('.cb-tree-sublist').removeClass('cb-tree-open');
 				}
 				else {
 					cbj(this).addClass('trigger-opened');
-					cbj(this).siblings('.sub-list').addClass('list-opened');
+					cbj(this).siblings('.cb-tree-sublist').addClass('cb-tree-open');
 				}
 
 			});
 
 			// Mark the last product tree item that has been clicked
-			cbj(document).on('click', '.view-adminproducttree .edit-link, .view-adminproducttree .add-link', function() {
+			cbj(document).on('click', '.view-adminproducttree .cb-tree-edit-link, .view-adminproducttree .cb-tree-add-link', function() {
 				cbj(this).closest('.view-adminproducttree').find('.active').removeClass('active');
 				cbj(this).closest('li').addClass('active');
 			});
 
-			// Toggle the tree edit button display
-			cbj(document).on('click', '.view-adminproducttree .toggle-tree-edit',function(){
-				cbj(this).toggleClass('active');
-				cbj(this).closest('.product-tree-wrapper').toggleClass('shows-edit-buttons');
+			// Opening a product, page or question also opens its node, so its next level shows beside
+			// the edit screen. A node already open stays open.
+			cbj(document).on('click', '.view-adminproducttree .cb-tree-edit-link', function() {
+				const trigger = cbj(this).siblings('.cb-tree-trigger');
+				// Clicking the toggle (not just adding its classes) also runs its one-time sortable set-up.
+				if (trigger.is('.cb-tree-has-children') && !trigger.is('.trigger-opened')) {
+					trigger.trigger('click');
+				}
 			});
 
 			cbj(document).on('click', '.view-adminproducttree .trigger-copy', function() {
@@ -85,19 +89,28 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 					server.makeRequest(controller, 'copy', {id: id})
 
+						.fail(function(jqXhr) {
+							let messages = [];
+							try {
+								const problem = JSON.parse(jqXhr.responseText);
+								cbj.each(problem.errors || [], function(i, entry) {
+									messages.push((entry && entry.message) ? entry.message : String(entry));
+								});
+							}
+							catch (e) { /* fall through to the generic message */ }
+							window.alert(messages.length ? messages.join("\n") : 'Copying failed.');
+						})
+
 						.done(function(response) {
 
-							if (response.success === false) {
-								window.alert(response.errors.join("\n"));
-								return;
-							}
-
-							if (response.redirectUrl) {
-								kenedo.loadSubview(response.redirectUrl);
+							// copy is migrated: a 2xx means it happened, and the payload is under `data`.
+							// A failure now arrives in .fail() below, not here.
+							if (response.data && response.data.redirectUrl) {
+								kenedo.loadSubview(response.data.redirectUrl);
 							}
 
 							// Get the URL for product tree updates
-							var url = cbj('.view-adminproducttree .product-list').data('update-url');
+							var url = cbj('.view-adminproducttree .cb-tree-product-list').data('update-url');
 
 							// Get the currently opened nodes in the tree and make it query string ready json
 							var treeIds = encodeURIComponent(JSON.stringify( module.getOpenProductTreeBranchIds() ));
@@ -105,13 +118,14 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 							// Add the info to the url (only_product_id is there to get only the tree data of a single product)
 							url += '&open_branch_ids=' + treeIds;
 
-							cbj('.product-tree-wrapper').load(url, function() {
+							cbj('.cb-tree-wrapper').load(url, function() {
 
 								cbj(document).trigger('cbViewInjected');
 
 								// Mark the new recorded as active one
 								cbj(this).closest('.view-adminproducttree').find('.active').removeClass('active');
-								var selector = '#' + shortName + '-' + response.newId;
+								// Under `data`, like redirectUrl above: copy answers with the {data, meta} envelope.
+								const selector = '#' + shortName + '-' + response.data.newId;
 								cbj(this).closest('.view-adminproducttree').find(selector).addClass('active');
 
 							});
@@ -139,22 +153,40 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 				cbj.ajax({
 
 					url: btn.data('url'),
+					// Deleting answers a POST with the form token only (KenedoController request guards);
+					// configbox/server's prefilter adds the token to every POST.
+					type: 'post',
 					dataType: 'json',
 
+					// delete is a migrated endpoint: a 2xx means it happened, a 4xx means it did not.
+					// Reading `data.success === false` here used to be the check - it must not come back,
+					// because the field is gone and `undefined === false` is falsy, which would remove the
+					// row from the tree for a delete the server had refused.
 					success: function(data) {
 						btn.removeClass('processing');
-
-						if (data.success === false) {
-							window.alert(data.errors.join("\n"));
-						}
-						else {
-							removalListItem.remove();
-						}
+						removalListItem.remove();
 					},
 
-					error: function(XMLHttpRequest, textStatus, errorThrown) {
-						console.log(textStatus);
-						console.log(errorThrown);
+					error: function(xhr, textStatus, errorThrown) {
+						btn.removeClass('processing');
+
+						let messages = [];
+
+						try {
+							const problem = JSON.parse(xhr.responseText);
+							cbj.each(problem.errors || [], function(i, entry) {
+								messages.push((entry && entry.message) ? entry.message : String(entry));
+							});
+							if (messages.length === 0 && problem.detail) {
+								messages.push(problem.detail);
+							}
+						}
+						catch (e) {
+							console.warn('Could not parse the problem response', xhr.responseText, e);
+						}
+
+						// The row stays: the record was not deleted.
+						window.alert(messages.length ? messages.join("\n") : (textStatus + ' ' + errorThrown));
 					},
 
 					always: function() {
@@ -165,47 +197,54 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 			});
 
-			cbj(document).on('cbFormTaskResponseReceivedGlobal', function(event, xhr, taskInfo) {
+			// Refresh the tree after any successful save, so a record edited in a form shows up here.
+			// This used to listen for cbFormTaskResponseReceivedGlobal and parse the raw response.
+			kenedo.registerAfterFormSave(function(form, task, response) {
 
-				try {
-					var response = JSON.parse(xhr.responseText);
-				}
-				catch(e) {
-					console.warn('Could not parse JSON response. Response text was: "' + xhr.responseText + '"');
-					console.warn('Error message follows:');
-					console.warn(e);
-					return;
-				}
+				const viewName = form.data('view');
+				const record = response.data.record || {};
+				const recordType = String(viewName).replace('admin', '');
 
-				if (response.success !== true) {
-					return;
-				}
+				let recordId = response.data.id;
+				let productId;
+				let isProductInsert = false;
 
-				if (!response.data) {
-					return;
-				}
-
-				var productId;
-				var recordId = response.data.id;
-				var recordType = taskInfo.viewName.replace('admin', '');
-				var isProductInsert = false;
-
-				if (taskInfo.viewName === 'adminproduct') {
+				if (viewName === 'adminproduct') {
 					productId = response.data.id;
 					recordId = productId;
-					isProductInsert = response.wasInsert;
-				}
-				if (taskInfo.viewName === 'adminpage') {
-					productId = response.data.product_id;
+					isProductInsert = response.data.wasInsert;
 				}
 
-				if (taskInfo.viewName === 'adminelement') {
-					var pageId = response.data.page_id;
-					productId = cbj('.view-adminproducttree').find('#page-' + pageId).closest('.product-item').attr('id').replace('product-','');
+				// The record's own columns live under data.record now; data itself carries id/wasInsert.
+				if (viewName === 'adminpage') {
+					productId = record.product_id;
+				}
+
+				// The question form's view is 'adminquestion' (the pre-CB4 'adminelement' is gone —
+				// matching the old name here is what silently stopped the tree from refreshing on
+				// question saves). The question's page tells us which product node to reload.
+				if (viewName === 'adminquestion') {
+					productId = cbj('.view-adminproducttree')
+						.find('#page-' + record.page_id)
+						.closest('.cb-tree-product')
+						.attr('id').replace('product-', '');
+				}
+
+				// Answers appear in the tree too; resolve their product through their question's node.
+				if (viewName === 'adminanswer') {
+					productId = cbj('.view-adminproducttree')
+						.find('#question-' + record.question_id)
+						.closest('.cb-tree-product')
+						.attr('id').replace('product-', '');
+				}
+
+				// A form outside the tree's world (settings, customers, …) resolves no product; a
+				// refresh with productId undefined would load '#product-undefined' into nothing.
+				if (viewName !== 'adminproduct' && !productId) {
+					return;
 				}
 
 				module.refreshProductTree(recordId, recordType, productId, isProductInsert);
-
 
 			});
 
@@ -213,7 +252,7 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 		initProductTreeEach: function () {
 
-			cbj('#product_tree_list_id').chosen();
+			{ const el = document.getElementById('product_tree_list_id'); if (el) { tomselect.enhance(el); } }
 
 			module.makeTreeSortable();
 		},
@@ -224,7 +263,7 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 			var settings = {
 
 				placeholder: "ui-state-highlight",
-				items: ">li:not(.add-item)",
+				items: ">li:not(.cb-tree-add)",
 				update: function () {
 
 					var list = cbj(this);
@@ -235,16 +274,16 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 					var controller = '';
 					var key = '';
 
-					if (list.is('.page-list')) {
+					if (list.is('.cb-tree-page-list')) {
 						controller = 'adminpages';
 						key = 'page-';
 					}
-					if (list.is('.question-list')) {
-						controller = 'adminelements';
+					if (list.is('.cb-tree-question-list')) {
+						controller = 'adminquestions';
 						key = 'question-';
 					}
-					if (list.is('.answer-list')) {
-						controller = 'adminoptionassignments';
+					if (list.is('.cb-tree-answer-list')) {
+						controller = 'adminanswers';
 						key = 'answer-';
 					}
 
@@ -273,15 +312,15 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 				}
 			};
 
-			cbj('.sub-list-trigger.product-title').one('click', function() {
-				var list = cbj(this).closest('li').find('.page-list');
+			cbj('.cb-tree-trigger.cb-tree-product-title').one('click', function() {
+				var list = cbj(this).closest('li').find('.cb-tree-page-list');
 				window.setTimeout(function() {
 					list.sortable(settings).disableSelection();
 				}, 100);
 			});
 
-			cbj('.sub-list-trigger.configurator-page-title').one('click', function() {
-				var list = cbj(this).closest('li').find('.question-list');
+			cbj('.cb-tree-trigger.cb-tree-page-title').one('click', function() {
+				var list = cbj(this).closest('li').find('.cb-tree-question-list');
 				window.setTimeout(function() {
 					list.sortable(settings).disableSelection();
 				}, 100);
@@ -289,7 +328,7 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 
 			// When the user saves a product/page/question, part of the tree gets refreshed. Here we init the
 			// lists in the opened branches
-			cbj('.view-adminproducttree .list-opened').sortable(settings).disableSelection();
+			cbj('.view-adminproducttree .cb-tree-open').sortable(settings).disableSelection();
 
 		},
 
@@ -307,42 +346,29 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 			}
 
 			// Get the URL for product tree updates
-			var url = cbj('.view-adminproducttree .product-list').data('update-url');
+			var url = cbj('.view-adminproducttree .cb-tree-product-list').data('update-url');
 
 			// Get the currently opened nodes in the tree and make it query string ready json
 			var treeIds = encodeURIComponent(JSON.stringify( this.getOpenProductTreeBranchIds() ));
 
-			if (server.config.platformName === 'magento') {
-				// Add the info to the url (only_product_id is there to get only the tree data of a single product)
-				url += 'open_branch_ids/'+treeIds+'/only_product_id/'+productId;
-			}
-			else {
-				// Append & or ? and the params later because we take it easy
-				url += (url.indexOf('?') === -1) ? '?' : '&';
+			// Append & or ? and the params later because we take it easy
+			url += (url.indexOf('?') === -1) ? '?' : '&';
 
-				// Add the info to the url (only_product_id is there to get only the tree data of a single product)
-				url += 'open_branch_ids='+treeIds+'&only_product_id='+productId;
-			}
+			// Add the info to the url (only_product_id is there to get only the tree data of a single product)
+			url += 'open_branch_ids='+treeIds+'&only_product_id='+productId;
 
 			// On new products, add a list item so that reloading later is less complicated
 			if (isProductInsert) {
-				cbj('.view-adminproducttree .product-list .product-item.add-item').before('<li class="product-item" id="product-'+productId+'"></li>');
+				cbj('.view-adminproducttree .cb-tree-product-list .cb-tree-product.cb-tree-add').before('<li class="cb-tree-product" id="product-'+productId+'"></li>');
 			}
 
 			// Now load the view (insert only part of it)
 			cbj('#product-' + productId).load(url + ' #product-' + productId + '>div', function() {
 
 				// Run ready functions on the whole view (works out great luckily)
-				// kenedo.runSubviewReadyFunctions('view-adminproducttree');
 
 				// Remove any 'active' CSS classes (they mark the currently selected item in the tree)
 				cbj('.view-adminproducttree .active').removeClass('active');
-
-				// recordType derives from KenedoController's response data.viewName (which is still adminelement)
-				// Here we just spot-fix it to question till it's all normalized in the Controller
-				if (recordType === 'element') {
-					recordType = 'question';
-				}
 
 				// Mark the right item
 				cbj('#'+recordType+'-' + recordId).addClass('active');
@@ -350,6 +376,62 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 				module.makeTreeSortable();
 
 			});
+
+		},
+
+		/**
+		 * Re-reads the whole sidebar tree from the server and opens exactly the branches asked for.
+		 *
+		 * WHY A RELOAD AND NOT A CLASS TOGGLE. The tree in the left-hand menu is rendered once, when
+		 * the page loads. A product the authoring assistant has just built is not in it, and neither
+		 * is a page it added to a product that was - so toggling classes would open a branch that
+		 * does not contain what it is meant to show. The reload is the refresh.
+		 *
+		 * `open` is the WHOLE answer, not an addition: the view renders the branches it is given and
+		 * nothing else, so naming one closes the others. Pass null to keep whatever is open now,
+		 * which is the plain "read it again" case.
+		 *
+		 * The wrapper is reloaded entire, WITHOUT only_product_id - that parameter narrows the tree
+		 * to one product, which is right for the single-node refresh refreshProductTree() does and
+		 * quite wrong here: it would leave the admin's menu holding one product.
+		 *
+		 * @param {{products: Array, pages: Array, questions: Array}|null} open Branches to open, or
+		 *        null to keep the current ones
+		 * @param {String} [activeType] product|page|question|answer - the node to mark as selected
+		 * @param {Number} [activeId]
+		 * @returns {boolean} Whether there was a tree to reload at all
+		 */
+		reloadTree: function(open, activeType, activeId) {
+
+			const list = cbj('.view-adminproducttree .cb-tree-product-list');
+
+			if (list.length === 0) {
+				return false;
+			}
+
+			const branches = open || module.getOpenProductTreeBranchIds();
+
+			let url = list.data('update-url');
+			url += (url.indexOf('?') === -1) ? '?' : '&';
+			url += 'open_branch_ids=' + encodeURIComponent(JSON.stringify(branches));
+
+			cbj('.cb-tree-wrapper').load(url, function() {
+
+				// The view's own init runs on the injected markup - without this the new nodes have
+				// no handlers and the tree is a picture of a tree.
+				cbj(document).trigger('cbViewInjected');
+
+				if (activeType && activeId) {
+					const view = cbj(this).closest('.view-adminproducttree');
+					view.find('.active').removeClass('active');
+					view.find('#' + activeType + '-' + activeId).addClass('active');
+				}
+
+				module.makeTreeSortable();
+
+			});
+
+			return true;
 
 		},
 
@@ -366,7 +448,7 @@ define(['configbox/server','kenedo', 'cbj', 'cbj.ui', 'cbj.chosen'], function(se
 				questions	: []
 			};
 
-			cbj('.sub-list-trigger').each(function(i,item){
+			cbj('.cb-tree-trigger').each(function(i,item){
 				if (cbj(item).is('.trigger-opened')) {
 
 					var id = cbj(this).attr('id');

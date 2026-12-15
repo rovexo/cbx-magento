@@ -1,16 +1,16 @@
 <?php
 
-namespace Rovexo\Configbox\Block\Product\View\Renderer;
+namespace Rovexo\Cbx\Block\Product\View\Renderer;
 
 use Magento\Framework\View\Element\Template;
-use Rovexo\Configbox\Model\Prepare;
+use Rovexo\Cbx\Model\Prepare;
 use Magento\Framework\Registry;
 
 /**
  * Class Visualization
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -33,7 +33,7 @@ class Visualization extends Template
         Template\Context $context,
         Prepare $prepare,
         Registry $registry,
-        array $data = array()
+        array $data = []
     ) {
         parent::__construct($context, $data);
         $this->_prepare = $prepare;

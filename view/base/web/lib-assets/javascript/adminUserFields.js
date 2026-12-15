@@ -8,24 +8,21 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 	/**
 	 * @exports configbox/adminUserFields
 	 */
-	var module = {
+	const module = {
 
 		initUserFieldsEach: function() {
 
-			var disabledValidation		  = ['salutation_id','country','email','language','billingsalutation_id','billingcountry','billingemail','billinglanguage'];
-			var disabledCheckoutDisplay   = ['salutation_id','firstname','lastname','country','email','billingsalutation_id','billingfirstname','billinglastname','billingcountry','billingemail'];
-			var disabledCheckoutRequire   = ['salutation_id','firstname','lastname','country','email','billingsalutation_id','billingfirstname','billinglastname','billingcountry','billingemail'];
+			// NB: the old disabledValidation list is gone - the table stopped rendering
+			// .browser-validation/.server-validation inputs long ago, so it disabled nothing.
+			const disabledCheckoutDisplay   = ['shipping_salutation_id','shipping_first_name','shipping_last_name','shipping_country_id','shipping_email','billing_salutation_id','billing_first_name','billing_last_name','billing_country_id','billing_email'];
+			const disabledCheckoutRequire   = disabledCheckoutDisplay;
 
-			var disabledQuotationDisplay  = ['billingsalutation_id','billingfirstname','billinglastname','billingcountry','billingemail'];
-			var disabledQuotationRequire  = ['billingsalutation_id','billingfirstname','billinglastname','billingcountry','billingemail'];
+			const disabledQuotationDisplay  = ['billing_salutation_id','billing_first_name','billing_last_name','billing_country_id','billing_email'];
+			const disabledQuotationRequire  = disabledQuotationDisplay;
 
-			cbj.each(disabledValidation, function(key,value) {
-				cbj('.userfield-' + value + ' .browser-validation input, .userfield-' + value + ' .server-validation input').prop('disabled',true);
-			});
+			cbj.each(disabledCheckoutDisplay, function(key, value) {
 
-			cbj.each(disabledCheckoutDisplay, function(key,value) {
-
-				cbj('.userfield-' + value + ' .show-checkout input').click(function(event) {
+				cbj('.cb-userfield-' + value + ' .cb-userfields-show-checkout input').click(function(event) {
 					if (!cbj(this).prop('checked')) {
 						event.stopPropagation();
 						event.preventDefault();
@@ -35,9 +32,9 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 
 			});
 
-			cbj.each(disabledCheckoutRequire, function(key,value) {
+			cbj.each(disabledCheckoutRequire, function(key, value) {
 
-				cbj('.userfield-' + value + ' .require-checkout input').click(function(event) {
+				cbj('.cb-userfield-' + value + ' .cb-userfields-require-checkout input').click(function(event) {
 					if (!cbj(this).prop('checked')) {
 						event.stopPropagation();
 						event.preventDefault();
@@ -47,9 +44,9 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 
 			});
 
-			cbj.each(disabledQuotationDisplay, function(key,value) {
+			cbj.each(disabledQuotationDisplay, function(key, value) {
 
-				cbj('.userfield-' + value + ' .show-quotation input').click(function(event) {
+				cbj('.cb-userfield-' + value + ' .cb-userfields-show-quotation input').click(function(event) {
 					if (!cbj(this).prop('checked')) {
 						event.stopPropagation();
 						event.preventDefault();
@@ -59,9 +56,9 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 
 			});
 
-			cbj.each(disabledQuotationRequire, function(key,value) {
+			cbj.each(disabledQuotationRequire, function(key, value) {
 
-				cbj('.userfield-' + value + ' .require-quotation input').click(function(event) {
+				cbj('.cb-userfield-' + value + ' .cb-userfields-require-quotation input').click(function(event) {
 					if (!cbj(this).prop('checked')) {
 						event.stopPropagation();
 						event.preventDefault();
@@ -70,7 +67,6 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 				});
 
 			});
-
 
 		}
 

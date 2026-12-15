@@ -43,7 +43,7 @@ JsonResponses.prototype.requestPasswordChangeVerificationCode = {
 
 JsonResponses.prototype.dashboardData = {
 	"news":String,
-	"softwareUpdate":{"patchLevel":String,"hotfix":String,"major":String,"url":"https://www.configbox.at/de/releases"},
+	"softwareUpdate":{"patchLevel":String,"hotfix":String,"major":String,"url":"https://www.cbx-configurator.com/en/changelog"},
 	"js":""
 };
 
@@ -71,17 +71,52 @@ JsonResponses.prototype.configuratorUpdates = {
 			'message': 'Missing selection text'
 		}
 	],
+	// These are PHP objects serialized as they are — ConfigboxAutoSelect, ConfigboxSelectionChange
+	// and ConfigboxInconsistency. Read `selection` and `outputValue`; the rest is context.
 	"configurationChanges": {
+		// A question that became available (ConfigboxAutoSelect), or one the rules swapped
+		// (ConfigboxSelectionChange, which carries replacedValue/confirmChanges too).
 		"add": {
 			"8": {
-				"outputValue":"something",
-				"selection":"something",
-				"questionId":1
+				"questionId": 8,
+				"selection": "12",
+				"outputValue": "Blue"
 			}
 		},
+		// The ConfigboxInconsistency that was cleared. The configurator reads only the KEY here;
+		// `selection` is what the customer lost.
 		"remove": {
-			"1":{
-				"answerId":2
+			"1": {
+				"questionId": 1,
+				"questionTitle": "Casing",
+				"selection": "2",
+				"outputValue": "Medium Tower",
+				"confirmChanges": false,
+				"reason": "question-invalid",
+				"message": "",
+				"replacement": null
+			}
+		}
+	},
+	// Only sent alongside confirmationText, i.e. when the server is ASKING and has changed nothing.
+	// Keyed by question id. `reason` is one of the ConfigboxInconsistencyReason cases and is a
+	// machine identifier — never show it; `message` is the localized text and is only non-empty for
+	// 'validation-failed'. `replacement` is null when the selection is simply cleared.
+	"inconsistencies": {
+		"22": {
+			"questionId": 22,
+			"questionTitle": "Casing",
+			"selection": "74",
+			"outputValue": "Medium Tower black/silver",
+			"confirmChanges": true,
+			"reason": "answer-invalid",
+			"message": "",
+			"replacement": {
+				"questionId": 22,
+				"selection": "75",
+				"outputValue": "Big Tower black",
+				"replacedValue": "Medium Tower black/silver",
+				"confirmChanges": true
 			}
 		}
 	},
@@ -121,7 +156,7 @@ JsonResponses.prototype.configuratorUpdates = {
 			"id": "12",
 			"sku": "",
 			"prod_image": "12.png",
-			"baseimage": "12.png",
+			"visualization_base_image": "12.png",
 			"baseweight": "0.000",
 			"taxclass_id": "1",
 			"taxclass_recurring_id": "1",
@@ -162,10 +197,10 @@ JsonResponses.prototype.configuratorUpdates = {
 			"pm_recurring_show_taxes": "0",
 			"pm_recurring_show_cart_button": "0",
 			"product_detail_panes_method": "tabs",
-			"product_detail_panes_in_listings": "0",
+			"product_detail_panes_in_lists": "0",
 			"product_detail_panes_in_product_pages": "1",
 			"product_detail_panes_in_configurator_steps": "0",
-			"listing_id": "1",
+			"list_id": "1",
 			"productImages": [],
 			"title": "Hemden Konfigurator",
 			"label": "hemden-konfigurator",
@@ -178,8 +213,8 @@ JsonResponses.prototype.configuratorUpdates = {
 			"longdescription": "",
 			"product_custom_5": "",
 			"product_custom_6": "",
-			"listing_title": "Demo Produkte",
-			"listing_description": "<p>Diese Seite zeigt typische Produkte.<\/p>",
+			"list_title": "Demo Produkte",
+			"list_description": "<p>Diese Seite zeigt typische Produkte.<\/p>",
 			"imagesrc": "components\/com_configbox\/data\/prod_images\/12.png",
 			"priceLabel": "",
 			"priceLabelRecurring": "Wiederkehrender Preis",

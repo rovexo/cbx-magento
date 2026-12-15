@@ -1,19 +1,21 @@
 <?php
 
-namespace Rovexo\Configbox\Setup;
+namespace Rovexo\Cbx\Setup;
 
 use Magento\Framework\Setup\InstallSchemaInterface;
+use Magento\Framework\App\Area;
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\App\State;
 use Magento\Framework\Setup\ModuleContextInterface;
 use Magento\Framework\Setup\SchemaSetupInterface;
 use Magento\Framework\Filesystem\Driver\File;
-use Rovexo_Configbox_KenedoLoader as KenedoLoader;
+use Rovexo_Cbx_KenedoLoader as KenedoLoader;
 
 /**
  * Class Recurring
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -24,18 +26,24 @@ class Recurring implements InstallSchemaInterface
 
     protected $_file;
 
+    /** @var State */
+    protected $_state;
+
     /**
      * Recurring constructor.
      *
      * @param DirectoryList $directoryList DirectoryList object
      * @param File $file
+     * @param State $state
      */
     public function __construct(
         DirectoryList $directoryList,
-        File $file
+        File $file,
+        State $state
     ) {
         $this->_directoryList = $directoryList;
         $this->_file = $file;
+        $this->_state = $state;
     }
 
     /**
@@ -50,7 +58,25 @@ class Recurring implements InstallSchemaInterface
         SchemaSetupInterface $setup,
         ModuleContextInterface $context
     ) {
-        $this->_applyCbUpgrades($setup);
+        // setup:upgrade runs without an area, and ConfigBox asks for one while it migrates (its settings,
+        // the platform's isAdminArea()): "Area code is not set" left the stored settings unread and a
+        // migration skipping a model. Migrations are back-office work, so they run as adminhtml - emulated,
+        // so the area is unset again for whatever setup:upgrade runs next. When an area is set already
+        // (a caller that set one itself), it is left as it is.
+        try {
+            $hasArea = (string) $this->_state->getAreaCode() !== '';
+        } catch (\Magento\Framework\Exception\LocalizedException $e) {
+            $hasArea = false;
+        }
+
+        if ($hasArea) {
+            $this->_applyCbUpgrades($setup);
+            return;
+        }
+
+        $this->_state->emulateAreaCode(Area::AREA_ADMINHTML, function () use ($setup) {
+            $this->_applyCbUpgrades($setup);
+        });
     }
 
     /**

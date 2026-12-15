@@ -11,30 +11,79 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 		initDashboard: function() {
 
 			// Update news and software update check
-			module.adaptNewsBoxHeight();
 			module.addDashboardInfo();
-			module.addLicenseInfo();
 
 			// Clicks on accordion toggles (in critical issues, health checks etc) toggle detail content
-			cbj(document).on('click', '.view-admindashboard .dashboard-toggle-wrapper .toggle-handle', function() {
-				cbj(this).closest('.dashboard-toggle-wrapper').find('.toggle-content').toggle();
-				cbj(this).toggleClass('opened');
+			cbj(document).on('click', '.view-admindashboard .cb-dash-toggle .cb-dash-toggle-handle', function() {
+				cbj(this).closest('.cb-dash-toggle').find('.cb-dash-toggle-content').toggle();
+				const opened = cbj(this).toggleClass('opened').hasClass('opened');
+				cbj(this).find('.cb-dash-toggle-button').attr('aria-expanded', opened ? 'true' : 'false');
 			});
 
 			// Health check has a warning that can be permanently ignored, this does the click event on 'ignore'
 			cbj(document).on('click', '.view-admindashboard .trigger-remove-file-structure-warning', function() {
-				server.makeRequest('admindashboard', 'removeFileStructureWarning', []);
-				cbj(this).closest('.issue-item').remove();
+				server.request('admindashboard', 'removeFileStructureWarning', {});
+				cbj(this).closest('.cb-dash-issue').remove();
+			});
+
+			module.initSetupChecks();
+
+		},
+
+		/**
+		 * The Store setup card: Show/Hide ignored, Ignore / Show it again, and the one-click fixes.
+		 * A change re-renders the dashboard, so counts and the remaining items are the server's.
+		 */
+		initSetupChecks: function() {
+
+			cbj(document).on('click', '.view-admindashboard .cb-dash-setup-toggle-ignored', function() {
+				const card = cbj(this).closest('.cb-dash-setup');
+				const showing = !card.hasClass('cb-dash-setup--show-ignored');
+				card.toggleClass('cb-dash-setup--show-ignored', showing);
+				cbj(this).text(card.data(showing ? 'text-hide-ignored' : 'text-show-ignored')).attr('aria-expanded', showing ? 'true' : 'false');
+			});
+
+			cbj(document).on('click', '.view-admindashboard .cb-dash-setup-ignore', async function() {
+				const button = cbj(this);
+				const item = button.closest('.cb-dash-setup-item');
+				button.prop('disabled', true);
+				const response = await server.request('admindashboard', 'ignoreSetupCheck', {
+					key: item.data('setup-check'),
+					ignored: String(button.data('ignored')),
+					cb_form_token: item.closest('.cb-dash-setup').data('form-token')
+				});
+				module.afterSetupAction(item, button, response);
+			});
+
+			cbj(document).on('click', '.view-admindashboard .cb-dash-setup-fix', async function() {
+				const button = cbj(this);
+				const item = button.closest('.cb-dash-setup-item');
+				if (button.hasClass('is-busy')) {
+					return;
+				}
+				button.addClass('is-busy').prop('disabled', true);
+				item.find('.cb-dash-setup-error').text('');
+				const response = await server.request('admindashboard', button.data('task'), {
+					cb_form_token: item.closest('.cb-dash-setup').data('form-token')
+				});
+				module.afterSetupAction(item, button, response);
 			});
 
 		},
 
 		/**
-		 * Makes the dashboard news div as tall as the wrapping dashboard view div
+		 * @param {jQuery} item
+		 * @param {jQuery} button
+		 * @param {CbResponse} response
 		 */
-		adaptNewsBoxHeight: function() {
-			var height = cbj('.view-admindashboard').height();
-			cbj('.view-admindashboard .news').height(height);
+		afterSetupAction: function(item, button, response) {
+			if (response?.ok) {
+				window.location.reload();
+				return;
+			}
+			button.removeClass('is-busy').prop('disabled', false);
+			const errors = response?.errors ?? [];
+			item.find('.cb-dash-setup-error').text(errors.length ? errors.join(' ') : item.closest('.cb-dash-setup').data('text-failed'));
 		},
 
 		addDashboardInfo : function() {
@@ -54,7 +103,8 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 					module.injectDataDashboardInfo(data);
 				},
 				error: function() {
-					cbj('.view-admindashboard .news').html('Cannot load news at this time.');
+					const news = cbj('.view-admindashboard .cb-dash-news');
+					news.find('.cb-dash-news-target').text(news.data('text-failed') || 'The news cannot be loaded right now.');
 				}
 
 			});
@@ -62,66 +112,55 @@ define(['cbj', 'configbox/server'], function(cbj, server) {
 		},
 
 		/**
+		 * Shows the newest `count` news items and puts the rest behind a "Show older news" button. The
+		 * news is remote HTML: anything that is not a .kenedo-news-item list is left as it came.
+		 * @param {number} count
+		 */
+		capNews: function(count) {
+			const card = cbj('.view-admindashboard .cb-dash-news');
+			const items = card.find('.cb-dash-news-target > .kenedo-news-item');
+			if (items.length <= count) {
+				return;
+			}
+			items.slice(count).addClass('cb-dash-news-older');
+			card.addClass('cb-dash-news--capped');
+			const button = cbj('<button type="button" class="cb-dash-news-more"></button>').text(card.data('text-more'));
+			button.on('click', function() {
+				const capped = !card.hasClass('cb-dash-news--capped');
+				card.toggleClass('cb-dash-news--capped', capped);
+				button.text(card.data(capped ? 'text-more' : 'text-less'));
+			});
+			card.append(button);
+		},
+
+		/**
 		 * Inserts json-derived data into the dashboard
 		 * @param {JsonResponses.dashboardData} data
 		 */
 		injectDataDashboardInfo: function(data) {
-			cbj('.view-admindashboard .news .news-target').html(data.news);
-			cbj('.view-admindashboard .news').css('visibility','visible');
+			cbj('.view-admindashboard .cb-dash-news .cb-dash-news-target').html(data.news);
+			cbj('.view-admindashboard .cb-dash-news').css('visibility','visible');
+			module.capNews(5);
 
-			cbj('.checking-for-update').hide();
+			cbj('.cb-dash-update-checking').hide();
 
 			if (data.softwareUpdate.url) {
-				cbj('.software-update-link').attr('href',data.softwareUpdate.url);
+				cbj('.cb-dash-update-link').attr('href',data.softwareUpdate.url);
 			}
 
 			if (data.softwareUpdate.patchLevel) {
-				cbj('.latest-version-patchlevel').text(data.softwareUpdate.patchLevel);
-				cbj('.patchlevel-update-available').show();
+				cbj('.cb-dash-version-patchlevel').text(data.softwareUpdate.patchLevel);
+				cbj('.cb-dash-update-patchlevel').show();
 			}
 
 			if (data.softwareUpdate.major) {
-				cbj('.latest-version-major').text(data.softwareUpdate.major);
-				cbj('.major-update-available').show();
+				cbj('.cb-dash-version-major').text(data.softwareUpdate.major);
+				cbj('.cb-dash-update-major').show();
 			}
 
 			if (!data.softwareUpdate.major && !data.softwareUpdate.patchLevel) {
-				cbj('.no-update-available').show();
+				cbj('.cb-dash-update-none').show();
 			}
-
-		},
-
-		addLicenseInfo : function() {
-
-			var licenseKey = cbj('.kenedo-view.view-admindashboard').data('license-key');
-
-			if (!licenseKey) {
-				return;
-			}
-
-			var parameters = {
-				'license_key': licenseKey,
-				'lang': server.config.languageCode
-			};
-
-			cbj.ajax({
-				url: cbj('.kenedo-view.view-admindashboard').data('endpoint-url-license-info'),
-				dataType: 'jsonp',
-				crossDomain: true,
-				data: parameters,
-				success: function(data) {
-					if (data.success === true) {
-						cbj('.wrapper-license-data').html(data.html);
-					}
-					else {
-						cbj('.wrapper-license-data').html(data.errors.join('<br />'));
-					}
-				},
-				error: function() {
-					cbj('.wrapper-license-data').html('an error occurred loading your license data.');
-				}
-
-			});
 
 		}
 

@@ -3,7 +3,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:App/etc/routes.xsd">
     <router id="standard">
         <route id="configbox" frontName="configbox">
-            <module name="Rovexo_Configbox"/>
+            <module name="Rovexo_Cbx"/>
         </route>
     </router>
 </config>

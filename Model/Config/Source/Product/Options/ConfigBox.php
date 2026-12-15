@@ -1,6 +1,6 @@
 <?php
 
-namespace Rovexo\Configbox\Model\Config\Source\Product\Options;
+namespace Rovexo\Cbx\Model\Config\Source\Product\Options;
 
 use Exception;
 use Magento\Framework\App\RequestInterface;
@@ -8,13 +8,13 @@ use Magento\Framework\Data\OptionSourceInterface;
 use Magento\Framework\Locale\Resolver;
 use Magento\Framework\Message\ManagerInterface;
 use Psr\Log\LoggerInterface;
-use Rovexo\Configbox\Model\Prepare;
+use Rovexo\Cbx\Model\Prepare;
 
 /**
  * Class ConfigBox
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -57,11 +57,11 @@ class ConfigBox implements OptionSourceInterface
      */
     public function toOptionArray()
     {
-        $cbProductsOptions = array();
-        $cbProductsOptions[] = array(
+        $cbProductsOptions = [];
+        $cbProductsOptions[] = [
             'label' => __('--Please Select--'),
             'value' => '',
-        );
+        ];
 
         try {
             $allCbProducts = $this->_prepareModel->getCbProducts();

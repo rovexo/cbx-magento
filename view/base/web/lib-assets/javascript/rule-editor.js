@@ -24,8 +24,16 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 						// Get a clone of the draggable and remove draggable attributes
 						let newItem = cbj(ui.helper).clone(true,true).removeClass('ui-draggable ui-draggable-dragging').removeAttr('style');
 
+						// A clone does not carry what was picked in a dropdown (jQuery copies the markup, not
+						// the control's state), so a chip moved inside the rule would fall back to its first
+						// option. Take the choices over from the chip that was dragged.
+						const originalSelects = cbj(ui.draggable).find('select');
+						newItem.find('select').each(function(index) {
+							cbj(this).val(originalSelects.eq(index).val());
+						});
+
 						// Remove the original item if moved inside the item
-						if (typeof(draggedItem) !== 'undefined' && draggedItem.closest('.rule-area').length) {
+						if (typeof(draggedItem) !== 'undefined' && draggedItem.closest('.cb-rule-area').length) {
 							cbj(ui.draggable).draggable('option','revertDuration',0);
 							draggedItem.remove();
 						}
@@ -33,7 +41,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 						// Make it a new draggable
 						newItem.makeDraggableItem();
 
-						// Replace the drop-area with the new item
+						// Replace the cb-editor-drop-area with the new item
 						cbj(this).replaceWith(newItem);
 
 					}
@@ -46,33 +54,38 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 				this.draggable({
 
 					addClasses: false,
-					revert: true,
+					// Only a drag that misses every drop zone flies back - true would animate a dropped item back too.
+					revert: 'invalid',
 					helper: 'clone',
 					opacity: 0.8,
 
 					start: function() {
 
 						// If we drag an item that was in the rule area already, then hide the original
-						if (cbj(this).closest('.rule-area').length) {
+						if (cbj(this).closest('.cb-rule-area').length) {
 							cbj(this).hide();
 						}
 
-						let ruleArea = cbj(this).closest('.view-adminruleeditor').find('.rule-area');
+						let ruleArea = cbj(this).closest('.view-adminruleeditor').find('.cb-rule-area');
+
+						// Highlight the rule area while a drag is in progress (see .cb-editor-drag-active
+						// in rule-editor.css) so it reads as the drop target.
+						ruleArea.addClass('cb-editor-drag-active');
 
 						// Remove any pre-existing drop-areas (unless it's the initial area that shows when no
 						// conditions are present)
-						ruleArea.find('.drop-area:not(.initial)').remove();
+						ruleArea.find('.cb-editor-drop-area:not(.initial)').remove();
 
 						// Set revert duration to 100ms
 						cbj(this).draggable('option','revertDuration',100);
 
-						if (ruleArea.find('.drop-area').length === 0) {
+						if (ruleArea.find('.cb-editor-drop-area').length === 0) {
 
-							let dropZoneMarkup = '<span class="drop-area">&nbsp;</span>';
+							let dropZoneMarkup = '<span class="cb-editor-drop-area">&nbsp;</span>';
 
-							// In case there are no conditions in the rule area yet, just add the drop-zone HTML
+							// In case there are no conditions in the rule area yet, the whole canvas is the target
 							if (ruleArea.find('.item').length === 0) {
-								ruleArea.html(dropZoneMarkup);
+								ruleArea.html('<span class="cb-editor-drop-area cb-editor-drop-area--empty">&nbsp;</span>');
 							}
 							else {
 
@@ -102,13 +115,13 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 
 							}
 
-							if (cbj(this).closest('.rule-area').length !== 0) {
+							if (cbj(this).closest('.cb-rule-area').length !== 0) {
 								cbj(this).after(dropZoneMarkup);
 							}
 
-							// In the end, we put the droppable functionality on the drop-area HTML
-							// .parameter-drop-area is for those function conditions
-							ruleArea.find('.drop-area, .parameter-drop-area').makeDropZone( cbj(this) );
+							// In the end, we put the droppable functionality on the cb-editor-drop-area HTML
+							// .cb-editor-parameter-drop-area is for those function conditions
+							ruleArea.find('.cb-editor-drop-area, .cb-editor-parameter-drop-area').makeDropZone( cbj(this) );
 
 						}
 
@@ -116,10 +129,12 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 
 					stop: function() {
 
-						let ruleArea = cbj(this).closest('.view-adminruleeditor').find('.rule-area');
+						let ruleArea = cbj(this).closest('.view-adminruleeditor').find('.cb-rule-area');
+
+						ruleArea.removeClass('cb-editor-drag-active');
 
 						if (ruleArea.find('.item').length !== 0) {
-							ruleArea.find('.drop-area').remove();
+							ruleArea.find('.cb-editor-drop-area').remove();
 						}
 
 						// Show the previously hidden original item
@@ -133,28 +148,20 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			};
 
 			// Make items in terms draggable
-			cbj('.view-adminruleeditor .rule-area .item').makeDraggableItem();
+			cbj('.view-adminruleeditor .cb-rule-area .item').makeDraggableItem();
 
 			// Make combinators draggable
 			cbj('.view-adminruleeditor #combinator-blueprints .item').makeDraggableItem();
 
-			// Make items in the selected panel draggable
-			cbj('.view-adminruleeditor .selected-panel .item').makeDraggableItem();
-
-			// On selection of a new panel, make items in there draggable
-			cbj('.view-adminruleeditor').on('panelSelected', function() {
-				cbj('.view-adminruleeditor .selected-panel .item').makeDraggableItem();
-			});
-
 			// Add drop zone functionality to initial area
-			cbj('.view-adminruleeditor .drop-area').makeDropZone();
+			cbj('.view-adminruleeditor .cb-editor-drop-area').makeDropZone();
 
 			// Clicks on items make the item selected (and other items unselected, unless shift key is held)
-			cbj('.view-adminruleeditor .rule-area').on('click', '.item', function( event ) {
+			cbj('.view-adminruleeditor .cb-rule-area').on('click', '.item', function( event ) {
 
 				// Deselect anything, unless shift key is held
 				if (!event.shiftKey) {
-					cbj(this).closest('.rule-area').find('.selected').removeClass('selected');
+					cbj(this).closest('.cb-rule-area').find('.selected').removeClass('selected');
 				}
 
 				// Clicks on .input make no selection
@@ -178,20 +185,20 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			cbj('.view-adminruleeditor').on('click', function(event) {
 				// Unless the click was made on an item, unselect anthing
 				if (cbj(event.target).is('.item') === false && cbj(event.target).closest('.item').length === 0) {
-					cbj(this).closest('.view-adminruleeditor').find('.rule-area .selected').removeClass('selected');
+					cbj(this).closest('.view-adminruleeditor').find('.cb-rule-area .selected').removeClass('selected');
 				}
 			});
 
 			// Trigger for item squeezer button
-			cbj('.view-adminruleeditor').on('click', '.button-limit-condition-width', function() {
-				cbj(this).closest('.view-adminruleeditor').find('.rule-area').toggleClass('squeeze');
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-btn-limit-width', function() {
+				cbj(this).closest('.view-adminruleeditor').find('.cb-rule-area').toggleClass('squeeze');
 			});
 
 			// Trigger for removing items
-			cbj('.view-adminruleeditor').on('click', '.button-remove-selected-items', module.removeSelectedItems);
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-btn-remove', module.removeSelectedItems);
 
 			// Trigger for putting items in brackets
-			cbj('.view-adminruleeditor').on('click', '.button-put-in-brackets', module.putInBrackets);
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-btn-brackets', module.putInBrackets);
 
 			// Key-press functionality
 			cbj(document).keyup(function(event) {
@@ -209,25 +216,13 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			});
 
 			// Store button
-			cbj('.view-adminruleeditor').on('click', '.button-store', module.storeRule);
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-btn-store', module.storeRule);
 
 			// Cancel button
-			cbj('.view-adminruleeditor').on('click', '.button-cancel', function() {
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-btn-cancel', function() {
 				let nativeModal = cbj(this).closest('.modal');
 				bootstrap.Modal.getInstance(nativeModal).hide();
 				cbj(this).closest('.modal').find('.modal-content').html('');
-			});
-
-			// Tab functionality for switching between condition types
-			cbj('.view-adminruleeditor').on('click', '.picker-tab', function() {
-
-				let view = cbj(this).closest('.view-adminruleeditor');
-				let panelId = cbj(this).attr('id');
-				cbj(this).addClass('selected-tab').siblings().removeClass('selected-tab');
-
-				view.find('.picker-panels .' + panelId).addClass('selected-panel').siblings().removeClass('selected-panel');
-				view.trigger('panelSelected', [panelId]);
-
 			});
 
 			// Adjust the text field widths in condition items on startup
@@ -236,20 +231,21 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			// Adjust the text field widths in condition items on change
 			cbj('.view-adminruleeditor').on('keyup change click', '.condition input[type=text]', module.adjustTextFieldWidth);
 
-			// Clicks on .condition-operator make the operator picker appear
-			cbj('.view-adminruleeditor').on('click', '.condition-operator', function() {
+			// Clicks on .cb-rule-condition-operator make the operator picker appear
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-condition-operator', function() {
 
 				// Remove any existing pickers
-				cbj('.condition .operator-picker').remove();
+				cbj('.condition .cb-editor-operator-picker').remove();
 
 				let operatorNode;
 
-				// Questions with predefined answers get the 'is' and 'is not' operator, rest the full lower than etc.
-				if (cbj(this).closest('.condition').data('field') === 'selectedOption.id') {
-					operatorNode = cbj('#operator-picker-blueprint .operator-picker-short');
+				// A condition whose field only knows 'is' and 'is not' (an answer, a text) says so with a
+				// class on the chip; the rest get the full set (see ConfigboxQuestionField::getOperators)
+				if (cbj(this).closest('.condition').is('.cb-rule-condition--short-operators')) {
+					operatorNode = cbj('#cb-editor-operator-picker-blueprint .cb-editor-operator-picker--short');
 				}
 				else {
-					operatorNode = cbj('#operator-picker-blueprint .operator-picker-full');
+					operatorNode = cbj('#cb-editor-operator-picker-blueprint .cb-editor-operator-picker--full');
 				}
 
 				// Clone and copy the picker in place
@@ -257,43 +253,44 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 
 			});
 
-			// Remove the operator picker on clicks anywhere but the .condition-operator element (which is there to make it appear)
+			// Remove the operator picker on clicks anywhere but the .cb-rule-condition-operator element (which is there to make it appear)
 			cbj('.view-adminruleeditor').on('click', function(event) {
 
-				if (cbj(event.target).is('.condition-operator')) {
+				if (cbj(event.target).is('.cb-rule-condition-operator')) {
 					return;
 				}
 
-				cbj('.condition .operator-picker').remove();
+				cbj('.condition .cb-editor-operator-picker').remove();
 
 			});
 
 			// Functionality for choosing an operator for a condition
-			cbj('.view-adminruleeditor').on('click', '.rule-area .operator, #condition-picker .operator', function() {
+			cbj('.view-adminruleeditor').on('click', '.cb-rule-area .operator, #condition-picker .operator', function() {
 				let operator = cbj(this).data('operator');
 				cbj(this).closest('.condition').data('operator', operator).attr('data-operator', operator);
-				cbj(this).closest('.condition-operator').text(cbj(this).text() + ' ');
+				cbj(this).closest('.cb-rule-condition-operator').text(cbj(this).text() + ' ');
 			});
 
 			/* Questions panel - filtering functionality - START */
 
 			// Page filter functionality
-			cbj('.view-adminruleeditor').on('change', '.page-filter select', function() {
+			cbj('.view-adminruleeditor').on('change', '.cb-editor-page-filter select', function() {
 
 				// Get the selected page ID
 				let pageId = parseInt(cbj(this).val());
 
-				// Hide all questions
-				cbj('.question-picker li').removeClass('shown').removeClass('selected');
+				// Hide all questions (only the questions: the "Other conditions" list is not per page and
+				// stays as it is)
+				cbj('.cb-editor-question-picker .cb-editor-question-list li').removeClass('shown').removeClass('selected');
 
 				// Prepare the CSS selector for shown questions
 				let selector;
 
 				if (pageId === 0) {
-					selector = '.question-picker .question-list li';
+					selector = '.cb-editor-question-picker .cb-editor-question-list li';
 				}
 				else {
-					selector = '.question-picker .question-list li.page-' + pageId;
+					selector = '.cb-editor-question-picker .cb-editor-question-list li.page-' + pageId;
 				}
 
 				// Show them
@@ -303,7 +300,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 				cbj('#question-filter').val('');
 
 				// Show anything that was hidden by the text filter
-				cbj('.question-picker li.hidden-by-question-filter').removeClass('hidden-by-question-filter');
+				cbj('.cb-editor-question-picker li.cb-editor-hidden-by-question-filter').removeClass('cb-editor-hidden-by-question-filter');
 
 			});
 
@@ -315,37 +312,40 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 				filterText = filterText.toLowerCase();
 
 				if (filterText === '') {
-					cbj('.question-picker li').removeClass('hidden-by-question-filter');
+					cbj('.cb-editor-question-picker li').removeClass('cb-editor-hidden-by-question-filter');
 				}
 
-				cbj('.question-picker li.shown').each(function() {
+				cbj('.cb-editor-question-picker .cb-editor-question-list li.shown').each(function() {
 
 					let text = cbj(this).text();
 					text = text.trim();
 					text = text.toLowerCase();
 
 					if ( text.indexOf(filterText) === -1) {
-						cbj(this).addClass('hidden-by-question-filter');
+						cbj(this).addClass('cb-editor-hidden-by-question-filter');
 					}
 					else {
-						cbj(this).removeClass('hidden-by-question-filter');
+						cbj(this).removeClass('cb-editor-hidden-by-question-filter');
 					}
 				});
 
 			});
 
-			// Clicks on the left questions make the conditions for that question appear
-			cbj('.view-adminruleeditor').on('click', '.question-list li', function() {
+			// Clicks on a subject (a question, or another source of conditions) show its conditions
+			cbj('.view-adminruleeditor').on('click', '.cb-editor-subject-list li', function() {
 
-				let questionId = cbj(this).data('question-id');
-				cbj('#answer-group-' + questionId).show().siblings().hide();
+				const view = cbj(this).closest('.view-adminruleeditor');
+				const group = view.find('#cb-editor-group-' + cbj(this).data('group'));
+
+				group.show().siblings('.cb-editor-group').hide();
 
 				// Make the shown items draggable
-				cbj('#question-attributes #answer-group-' + questionId + ' .item').makeDraggableItem();
+				group.find('.item').makeDraggableItem();
 
-				cbj(this).addClass('picked').siblings().removeClass('picked');
+				view.find('.cb-editor-subject-list li').removeClass('picked');
+				cbj(this).addClass('picked');
 
-				cbj('#question-attributes').show();
+				view.find('.cb-editor-groups').show();
 
 			});
 
@@ -356,7 +356,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			let view = cbj(this).closest('.view-adminruleeditor');
 
 			// Remove all drop areas (just in case there are any left)
-			view.find('.rule-area .drop-area').remove();
+			view.find('.cb-rule-area .cb-editor-drop-area').remove();
 
 			let property = view.closest('.rule-editor-modal').data('form-property');
 
@@ -364,16 +364,16 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			let jsonRule = '';
 
 			// Get the rule's conditions
-			let ruleItems = module.getRuleItems(view.find('.rule-area'));
+			let ruleItems = module.getRuleItems(view.find('.cb-rule-area'));
 
 			// If we deal with a negated rule, we add a 'negation' item to the rule
-			let isNegated = (view.find('.rule-is-negated').val() === '1');
+			let isNegated = (view.find('.cb-rule-negated').val() === '1');
 
 			let ruleHtmlPrefix;
 
 			if (isNegated === true && ruleItems.length > 0) {
 
-				ruleHtmlPrefix = view.find('.rule-is-negated option[value=1]').data('prefix-rule-text');
+				ruleHtmlPrefix = view.find('.cb-rule-negated option[value=1]').data('prefix-rule-text');
 
 				let ruleItem = {
 					type: 'negation'
@@ -382,7 +382,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 
 			}
 			else {
-				ruleHtmlPrefix = view.find('.rule-is-negated option[value=0]').data('prefix-rule-text');
+				ruleHtmlPrefix = view.find('.cb-rule-negated option[value=0]').data('prefix-rule-text');
 			}
 
 			// Modify the parent's controls
@@ -395,10 +395,15 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			let dataField = property.find('.data-field');
 			dataField.val(jsonRule).trigger('change');
 
-			// Make the edit controls of the rule into display-only fields
+			// Make the edit controls of the rule into display-only fields - the same the server renders for
+			// the form (getConditionHtml with $forEditing false): an entered value as text, a picked value
+			// (a select) by the label of what was picked, never the control itself.
 			// Got to be done on the original in the rule editor, when copying the HTML the values of the inputs aren't updated.
-			view.find('.rule-area input').each(function(){
-				cbj(this).replaceWith('<span class="condition-value">' + cbj(this).val() + '</span>');
+			view.find('.cb-rule-area input').each(function(){
+				cbj(this).replaceWith(cbj('<span class="cb-rule-condition-value"></span>').text(cbj(this).val()));
+			});
+			view.find('.cb-rule-area select').each(function(){
+				cbj(this).replaceWith(cbj('<span class="cb-rule-condition-value"></span>').text(cbj(this).find('option:selected').text()));
 			});
 
 			// Copy the rule HTML over to the display wrapper of the parent's form (To show the rule)
@@ -406,7 +411,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			if (isNegated) {
 				html += ruleHtmlPrefix + ' ';
 			}
-			html += view.find('.rule-area').html();
+			html += view.find('.cb-rule-area').html();
 
 			// Copy the rule HTML over to the display wrapper of the parent's form (To show the rule)
 			let ruleHtml = property.find('.rule-html');
@@ -563,7 +568,7 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			cbj('#bracket-' + newId).makeDraggableItem().removeAttr('id');
 
 			// Deselect any selected items
-			view.find('.rule-area .selected').removeClass('selected');
+			view.find('.cb-rule-area .selected').removeClass('selected');
 
 		},
 
@@ -595,11 +600,11 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 
 			});
 
-			// For any function parameters items that got removed, put a drop-area in their place
+			// For any function parameters items that got removed, put a cb-editor-drop-area in their place
 			view.find('.rule-editor .parameter').each(function() {
 				let parameter = cbj(this);
 				if (parameter.find('.item').length === 0) {
-					let html = '<span class="parameter-drop-area">'+ parameter.data('parameter-name') +'</span>';
+					let html = '<span class="cb-editor-parameter-drop-area">'+ parameter.data('parameter-name') +'</span>';
 					parameter.html(html);
 				}
 			});
@@ -624,8 +629,10 @@ define(['cbj', 'kenedo', 'configbox/server', 'bootstrap'], function(cbj, kenedo,
 			// Get the width of the tester span
 			let width = parseInt(cbj('#width-tester').css('width'));
 
-			if (width < 10) {
-				width = 10;
+			// Never narrower than a short number: an empty field used to shrink to a sliver that read as
+			// a decoration, not as a place to type. Long entries still grow the field with their content.
+			if (width < 78) {
+				width = 78;
 			}
 			width += 10;
 

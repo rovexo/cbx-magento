@@ -7,7 +7,7 @@ let config = {
     config: {
         mixins: {
             'Magento_Catalog/js/custom-options-type': {
-                'Rovexo_Configbox/js/custom-options-type-mixin': true
+                'Rovexo_Cbx/js/custom-options-type-mixin': true
             }
         }
     }

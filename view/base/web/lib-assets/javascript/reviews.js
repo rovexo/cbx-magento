@@ -21,7 +21,7 @@ define(['cbj', 'bootstrap'], function(cbj, bootstrap) {
 			// Clicks on the 'toggle more' button
 			cbj(document).on('click', '.trigger-toggle-all-reviews', function() {
 
-				var button = cbj(this);
+				const button = cbj(this);
 
 				// Switch around button text
 				if (button.data('text-less') == button.text()) {
@@ -32,8 +32,9 @@ define(['cbj', 'bootstrap'], function(cbj, bootstrap) {
 					button.text(button.data('text-less'));
 				}
 
-				// Toggle a css class on the reviews list to show more/less
-				cbj(this).closest('.view-reviews').find('.review-list').toggleClass('show-all');
+				// Toggle a css class on the reviews list to show more/less; the caret follows aria-expanded
+				const shown = cbj(this).closest('.view-reviews').find('.review-list').toggleClass('show-all').hasClass('show-all');
+				this.setAttribute('aria-expanded', shown ? 'true' : 'false');
 
 			});
 

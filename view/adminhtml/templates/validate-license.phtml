@@ -1,5 +1,5 @@
-<?php /** @var $block \Rovexo\Configbox\Block\Adminhtml\CbLicenseValidator */ ?>
-<?php if ($block->isAdminLoggedIn() && $block->isCbLicenseExpired()): ?>
+<?php /** @var $block \Rovexo\Cbx\Block\Adminhtml\CbLicenseValidator */ ?>
+<?php if ($block->isAdminLoggedIn() && $block->isCbLicenseExpired()) : ?>
     <div class="alert-modal-content">
         <p>Your ConfigBox license is expired. Kindly see ConfigBox dashboard.</p>
     </div>

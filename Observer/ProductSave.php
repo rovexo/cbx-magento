@@ -1,46 +1,51 @@
 <?php
 
-namespace Rovexo\Configbox\Observer;
+namespace Rovexo\Cbx\Observer;
 
+use Magento\Catalog\Model\ResourceModel\Product\Action as ProductAction;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
-use Rovexo\Configbox\Model\MapCbProduct;
-use Rovexo\Configbox\Model\Prepare;
-use Rovexo\Configbox\Plugin\Ui\DataProvider\Product\Form\Modifier\CustomOptionsPlugin;
+use Magento\Store\Model\Store;
+use Rovexo\Cbx\Plugin\Ui\DataProvider\Product\Form\Modifier\CustomOptionsPlugin;
+use Rovexo\Cbx\Setup\Patch\Data\AddConfigboxProductIdAttribute;
 
 /**
- * Class ProductSave
+ * Keeps the `configbox_product_id` product attribute in step with the ConfigBox custom option.
+ *
+ * The admin picks the ConfigBox product in the Customizable Options grid (the field
+ * CustomOptionsPlugin injects), which is not an attribute input — so the posted value arrives on
+ * the option data and is written to the attribute here.
+ *
+ * Writes with ProductAction::updateAttributes rather than a repository save: this runs inside
+ * catalog_product_save_after, and re-saving the product from its own save observer would recurse.
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
  */
 class ProductSave implements ObserverInterface
 {
-    protected $_mapCbProductModel;
-
-    protected $_prepareModel;
+    /**
+     * @var ProductAction
+     */
+    protected $_productAction;
 
     /**
      * ProductSave constructor.
      *
-     * @param MapCbProduct $mapCbProductModel MapCbProduct object
-     * @param Prepare      $prepareModel      Prepare object
+     * @param ProductAction $productAction Product attribute writer
      */
-    public function __construct(
-        MapCbProduct $mapCbProductModel,
-        Prepare $prepareModel
-    ) {
-        $this->_mapCbProductModel = $mapCbProductModel;
-        $this->_prepareModel = $prepareModel;
+    public function __construct(ProductAction $productAction)
+    {
+        $this->_productAction = $productAction;
     }
 
     /**
-     * To map Selected magento product with configbox on product save
+     * Map or unmap the saved product.
      *
-     * @param Observer $observer product_after_save observer
+     * @param Observer $observer catalog_product_save_after observer
      *
      * @return $this
      */
@@ -49,31 +54,41 @@ class ProductSave implements ObserverInterface
         $product = $observer->getProduct();
         $productOptions = $product->getOptions();
 
-        if ($productOptions) {
-            $isCbOptionExist = false;
-            foreach ($productOptions as $optionId => $options) {
-                if ($options['type'] == CustomOptionsPlugin::TYPE_CONFIG_BOX) {
-                    $isCbOptionExist = true;
-                    $cbId = $options['config_box_id'];
-                    if ($cbId) {
-                        $this->_mapCbProductModel->mapCbProductId(
-                            $cbId,
-                            $product->getId()
-                        );
-                    }
-                }
+        // A save that carries no options at all says nothing about the mapping — a partial
+        // update through the API must not clear it.
+        if (!$productOptions) {
+            return $this;
+        }
+
+        $cbProductId = null;
+        $hasCbOption = false;
+
+        foreach ($productOptions as $option) {
+            if ($option['type'] !== CustomOptionsPlugin::TYPE_CONFIG_BOX) {
+                continue;
             }
 
-            if (!$isCbOptionExist) {
-                $cbId = $this->_prepareModel->getCbProductId($product->getId());
-                if ($cbId) {
-                    $this->_mapCbProductModel->deleteCbProductMapping(
-                        $product->getId(),
-                        $cbId
-                    );
-                }
+            $hasCbOption = true;
+
+            // Absent when the save did not come from the admin form (an API caller sets the
+            // attribute directly instead) — leave the existing mapping alone in that case.
+            if ($option[CustomOptionsPlugin::FIELD_CONFIG_BOX_SELECT]) {
+                $cbProductId = (int) $option[CustomOptionsPlugin::FIELD_CONFIG_BOX_SELECT];
             }
         }
+
+        // The ConfigBox option was removed from the product: the mapping goes with it.
+        if (!$hasCbOption) {
+            $cbProductId = null;
+        } elseif ($cbProductId === null) {
+            return $this;
+        }
+
+        $this->_productAction->updateAttributes(
+            [(int) $product->getId()],
+            [AddConfigboxProductIdAttribute::ATTRIBUTE_CODE => $cbProductId],
+            Store::DEFAULT_STORE_ID
+        );
 
         return $this;
     }

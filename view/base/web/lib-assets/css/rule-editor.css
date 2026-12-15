@@ -2,93 +2,89 @@
 	font-size:13px;
 }
 
-.view-adminruleeditor .note-pick-question,
-.view-adminruleeditor .note-drag-conditions {
-	font-weight:normal;
-	font-size:14px;
-	margin-top: 0;
-	margin-bottom: 10px;
-	margin-left: 10px;
-}
-
-.view-adminruleeditor .editor-heading {
+.view-adminruleeditor .cb-editor-heading {
 	margin-top:0;
 }
 
-.view-adminruleeditor .editor-heading select {
+/* Show/Hide the question if...: Bootstrap's form-select supplies the caret and its clearance from
+ * the right edge; the width follows the two option texts instead of a fixed figure. */
+.view-adminruleeditor .cb-editor-heading select {
 	display:inline-block;
-	width:340px!important;
-	border:1px solid #ccc;
+	width:auto;
+	min-width:340px;
+	border:1px solid var(--cb-border-strong);
 	box-shadow: none;
-	height: 34px;
-	padding: 4px 10px;
 	font-size:14px;
 }
 
-.view-adminruleeditor .heading-conditions {
-	font-size:16px;
-	margin-left:11px;
+/* Sits flush with the question list below it, which starts at the picker's left edge. */
+.view-adminruleeditor .cb-editor-heading-conditions {
+	font-size: 16px;
+	margin:0 0 8px;
 }
 
 .view-adminruleeditor fieldset {
-	border:1px solid #ccc;
+	border:1px solid var(--cb-border-strong);
 	padding:5px;
 	margin-top:5px;
 	margin-bottom:5px;
 }
 
-.view-adminruleeditor select {
-	float:none;
-	margin:0px;
-}
-
-.view-adminruleeditor .hidden-helpers {
+.view-adminruleeditor .cb-editor-hidden-helpers {
 	visibility:hidden;
 }
 
-.view-adminruleeditor .rule-area {
-	padding:15px 2px 7px;
+/* The rule canvas is the drag target — tinted, dashed and rounded so it visibly invites dropping
+ * conditions. While a drag is in progress, .cb-editor-drag-active (set by rule-editor.js)
+ * intensifies it. */
+.view-adminruleeditor .cb-rule-area {
 	clear:both;
+	margin:10px 0 6px;
+	padding:14px 12px;
+	min-height:64px;
+	background:var(--cb-surface-2);
+	border:2px solid var(--cb-dropzone-border);
+	border-radius:6px;
+}
+
+.view-adminruleeditor .cb-rule-area.cb-editor-drag-active {
+	border-color:var(--cb-node-selected);
+	background:var(--cb-surface-3);
 }
 
 .view-adminruleeditor #condition-picker {
 	padding:0;
 }
 
-@media (max-width:599px) {
-	.view-adminruleeditor .hint-combinators {
-		margin:5px 12px;
-	}
+/* The picker's two panels (.cb-editor-panel) are styled in editor-picker.css - the formula editor
+ * has the same two. */
 
-	.view-adminruleeditor #combinator-blueprints {
-		margin-left:8px;
-	}
+/* The combinators sit in ONE row right under the rule area: the two chips, then the hint as a
+ * muted aside. They used to float right on two stacked lines, which cost the height of both plus
+ * the margins around them between the rule and the conditions. */
+.view-adminruleeditor .cb-editor-combinators {
+	display:flex;
+	align-items:center;
+	flex-wrap:wrap;
+	gap:4px 10px;
+	margin:0 0 2px 2px;
+}
 
+.view-adminruleeditor #combinator-blueprints {
+	display:inline-flex;
+	gap:4px;
+}
+
+.view-adminruleeditor .cb-editor-hint-combinators {
+	color:var(--cb-text-muted);
+	font-size:12px;
 }
 
 @media (max-width:800px) {
 
-	.view-adminruleeditor .editor-heading {
+	.view-adminruleeditor .cb-editor-heading {
 		clear:both;
 	}
-}
-
-@media (min-width:600px) {
-
-	.view-adminruleeditor .hint-combinators {
-		float:right;
-		margin-top: 0px;
-		margin-right:5px;
-	}
-
-	.view-adminruleeditor #combinator-blueprints {
-		float:right;
-		clear:right;
-		margin-top: 1px;
-		text-align:right;
-		margin-right:5px;
-	}
-
 }
 
 
@@ -99,9 +95,9 @@
 }
 
 .view-adminruleeditor .condition {
-	border:1px solid #4DA6FF;
-	background:#B3D9FF;
-	color:#000;
+	border:1px solid var(--cb-node-condition);
+	background:var(--cb-node-condition-soft);
+	color:var(--cb-text);
 	border-radius:15px;
 	margin:2px 2px;
 	padding:6px 7px 3px;
@@ -110,12 +106,19 @@
 	min-height:30px;
 }
 
+/* The value entered into a chip. A plain field on the chip's tint: neutral border, a little
+ * padding, and never narrower than a short number - the editor grows it with its content
+ * (rule-editor.js adjustTextFieldWidth). */
 .view-adminruleeditor .condition input[type=text] {
 	float:none;
-	margin:0px;
-	padding:0px 2px;
-	width:60px;
-	border-color:#4DA6FF;
+	margin:0 0 0 2px;
+	padding:1px 6px;
+	min-width:90px;
+	width:90px;
+	border:1px solid var(--cb-border-strong);
+	border-radius:4px;
+	background:var(--cb-surface);
+	color:var(--cb-text);
 	transition-property: width;
 	transition-duration: 0.1s;
 	position: relative;
@@ -124,22 +127,48 @@
 	height: auto;
 	min-height: unset;
 	font-size: 1em;
+	line-height:1.3;
 }
 
-.view-adminruleeditor .rule-area.squeeze .condition {
+.view-adminruleeditor .condition input[type=text]:focus,
+.view-adminruleeditor .condition select.input:focus {
+	outline:none;
+	border-color:var(--cb-node-condition);
+	box-shadow:0 0 0 2px var(--cb-node-condition-soft);
+}
+
+/* A choice picked from a dropdown inside the chip (a long value list such as the RAL colours) */
+.view-adminruleeditor .condition select.input {
+	display:inline-block;
+	width:auto;
+	max-width:220px;
+	height:auto;
+	min-height:unset;
+	margin:0 0 0 2px;
+	padding:1px 6px;
+	font-size:1em;
+	line-height:1.3;
+	border:1px solid var(--cb-border-strong);
+	border-radius:4px;
+	background:var(--cb-surface);
+	color:var(--cb-text);
+	vertical-align:baseline;
+}
+
+.view-adminruleeditor .cb-rule-area.squeeze .condition {
 	max-width:120px;
 	text-align:center;
 	overflow:hidden;
 }
 	
 .view-adminruleeditor .condition.selected {
-	background:#4DA6FF;
-	color:#fff;
+	background:var(--cb-node-condition);
+	color:var(--cb-text-inverse);
 }
 
 .view-adminruleeditor .bracket {
-	border:1px solid #e5e631;
-	background:#FFFFB3;
+	border:1px solid var(--cb-node-yellow-edge);
+	background:var(--cb-node-yellow-soft);
 	border-radius:10px;
 	padding:5px 10px;
 	cursor:pointer;
@@ -148,15 +177,17 @@
 }
 
 .view-adminruleeditor .bracket.selected {
-	background:#FDFE4C;
+	background:var(--cb-node-yellow);
 }
 
 .view-adminruleeditor .combinator {
-	border:1px solid #FFA54C;
-	background:#FFD9B3;
-	color:#000;
+	border:1px solid var(--cb-node-orange);
+	background:var(--cb-node-orange-soft);
+	color:var(--cb-text);
 	border-radius:15px;
-	padding:6px 7px 7px;
+	/* The condition chip's padding and min-height: AND/OR stand as tall as the conditions they join. */
+	padding:6px 7px 3px;
+	min-height:30px;
 	cursor:pointer;
 	margin:2px 2px;
 	text-transform:uppercase;
@@ -168,12 +199,12 @@
 }
 
 .view-adminruleeditor .combinator.selected {
-	background:#FFA54C;
-	color:#fff;
+	background:var(--cb-node-orange);
+	color:var(--cb-text-inverse);
 }
 
-.view-adminruleeditor .drop-area {
-	border: 2px dashed #ccc;
+.view-adminruleeditor .cb-editor-drop-area {
+	border: 2px dashed var(--cb-dropzone-border);
 	margin-left: 2px;
 	width: 25px;
 	height: 30px;
@@ -182,36 +213,59 @@
 	margin-top: 2px;
 }
 
-.view-adminruleeditor .drop-area.initial {
-	padding: 6px 10px 7px;
-	width: auto;
-	font-size: 14px;
-	margin-left: -1px;
-}
-
-.view-adminruleeditor .drop-area.drag-over {
-	border-color:#000;
-}
-
-.view-adminruleeditor .conditions-list {
-	list-style: none;
+/* An empty rule: the hint IS the drop target, and it spans the canvas so there is nothing to aim
+ * for. The same shape stands in while a drag is in progress over an empty canvas (rule-editor.js
+ * swaps the hint for a .cb-editor-drop-area--empty). */
+.view-adminruleeditor .cb-editor-drop-area.initial,
+.view-adminruleeditor .cb-editor-drop-area--empty {
+	display:block;
+	width:auto;
+	min-height:52px;
+	height:auto;
 	margin:0;
-	padding:0;
+	padding:14px 10px;
+	border:2px dashed var(--cb-dropzone-border);
+	border-radius:6px;
+	text-align:center;
+	font-size:14px;
+	color:var(--cb-text-muted);
+	white-space:normal;
 }
 
-.view-adminruleeditor .conditions-list li {
-	width:100%;
-	padding:0;
-	margin:0;
-	list-style: none;
+.view-adminruleeditor .cb-editor-drop-area.drag-over {
+	border-color:var(--cb-node-selected);
 }
 
-.view-adminruleeditor #operator-picker-blueprint {
+.view-adminruleeditor .cb-editor-drop-area.initial.drag-over,
+.view-adminruleeditor .cb-editor-drop-area--empty.drag-over {
+	background:var(--cb-surface);
+}
+
+/* The canvas - buttons, show/hide select, rule area, combinators - stays in view while the picker
+ * below scrolls: the editor sits in a modal that scrolls as a whole, and a long product's question
+ * list would otherwise push the rule off screen. */
+.view-adminruleeditor .cb-editor-canvas {
+	position:sticky;
+	top:0;
+	z-index:20;
+	display:flow-root;
+	background:var(--cb-surface);
+	padding-top:4px;
+	padding-bottom:6px;
+}
+
+/* The chip being dragged is jQuery UI's helper clone, positioned inside the picker column; without
+ * a z-index of its own it would slide UNDER the sticky canvas it is being dragged onto. */
+.view-adminruleeditor .ui-draggable-dragging {
+	z-index:1060;
+}
+
+.view-adminruleeditor #cb-editor-operator-picker-blueprint {
 	display:none;
 }
 
-.view-adminruleeditor .operator-picker {
-	color:#000;
+.view-adminruleeditor .cb-editor-operator-picker {
+	color:var(--cb-text);
 	cursor:pointer;
 	margin:5px 2px;
 	display:inline-block;
@@ -223,204 +277,49 @@
 	z-index: 400;
 }
 
-.view-adminruleeditor .operator-picker .operator {
+.view-adminruleeditor .cb-editor-operator-picker .operator {
 	padding:5px 7px;
 	display:block;
 	float:left;
-	border:1px solid #FF4D4D;
+	border:1px solid var(--cb-node-red);
 	border-left:none;
-	background:#FFB3B3;
+	background:var(--cb-node-red-soft);
 	text-align:center;
 	white-space:nowrap;
-	margin:0px;
+	margin:0;
 }
 
-.view-adminruleeditor .operator-picker .operator:first-child {
+.view-adminruleeditor .cb-editor-operator-picker .operator:first-child {
 	border-top-left-radius: 15px;
 	border-bottom-left-radius: 15px;
-	border-left:1px solid #FF4D4D;
+	border-left:1px solid var(--cb-node-red);
 }
 
-.view-adminruleeditor .operator-picker .operator:last-child {
+.view-adminruleeditor .cb-editor-operator-picker .operator:last-child {
 	border-top-right-radius: 15px;
 	border-bottom-right-radius: 15px;
 }
 
-.view-adminruleeditor .operator-picker .operator.active {
-	background:#FF4D4D;
-	color:#fff;
+.view-adminruleeditor .cb-editor-operator-picker .operator.active {
+	background:var(--cb-node-red);
+	color:var(--cb-text-inverse);
 }
 
-.view-adminruleeditor .operator-picker .operator:hover {
-	background:#FF4D4D;
+.view-adminruleeditor .cb-editor-operator-picker .operator:hover {
+	background:var(--cb-node-red);
 }
 
-.view-adminruleeditor .condition .condition-operator {
+.view-adminruleeditor .condition .cb-rule-condition-operator {
 	position:relative;
 	font-weight:bold;
 }
 
-.view-adminruleeditor .condition .condition-operator * {
+.view-adminruleeditor .condition .cb-rule-condition-operator * {
 	font-weight:normal;
 }
 
-.view-adminruleeditor .picker-tabs {
-	margin-top:0px;
-}
-
-.view-adminruleeditor .picker-tabs ul {
-	margin:0px;
-	padding:0px;
-	list-style:none;
-}
-
-.view-adminruleeditor .picker-tab {
-	display: inline-block;
-	padding: 5px 11px;
-	font-size: 15px;
-	background: #eee;
-	border: 1px solid #ccc;
-	border-bottom: none;
-	border-top-left-radius: 5px;
-	border-top-right-radius: 5px;
-	cursor: pointer;
-	color: #333;
-	clear: none;
-	float: none;
-	margin: 0px;
-	min-width: 0px;
-}
-
-.view-adminruleeditor .picker-tab.selected-tab {
-	background: #fff;
-	color: #000;
-	position: relative;
-	bottom: -1px;
-	padding-top: 6px;
-}
-
-.view-adminruleeditor .picker-panels {
-	border:1px solid #ccc;
-	padding:20px 10px;
-}
-
-.view-adminruleeditor .picker-panels .panel {
-	display:none;
-	padding-bottom:0;
-	margin-bottom:0;
-	box-shadow: none;
-}
-
-.view-adminruleeditor .picker-panels .panel-calculation {
-	overflow:auto;
-}
-
-.view-adminruleeditor .picker-panels .panel.selected-panel {
-	display:block;
-}
-
-/* Panel ElementAttributes - START */
-.view-adminruleeditor .product-filter select,
-.view-adminruleeditor .page-filters select {
-	width:100%;
-	font-size:1em;
-}
-
-.view-adminruleeditor .product-filter,
-.view-adminruleeditor .page-filters {
-	margin-bottom:5px;
-}
-
-.view-adminruleeditor .question-picker select {
-	width:100%;
-}
-
-.view-adminruleeditor .question-picker ul,
-.view-adminruleeditor #question-attributes ul {
-	list-style:none;
-	margin:0px;
-	padding:0px;
-}
-
-.view-adminruleeditor .question-picker .question-list li {
-	border:1px solid #ccc;
-	border-right:none;
-	background:#eee;
-	color:#000;
-	border-top-left-radius: 15px;
-	border-bottom-left-radius: 15px;
-	padding:5px 10px;
-	cursor:pointer;
-	margin:5px 0px;
-	display:none;
-}
-
-.view-adminruleeditor .question-picker .question-list li.picked {
-	background:#ccc;
-	color:#fff;
-}
-
-.view-adminruleeditor .question-picker .question-list li.shown {
-	display:list-item;
-}
-
-.view-adminruleeditor .question-picker .question-list .hidden-by-question-filter,
-.view-adminruleeditor .question-picker .question-list .hidden-by-question-filter.shown {
-	display:none;
-}
-
-.view-adminruleeditor #question-filter {
-	font-size: 14px;
-	padding: 4px 6px;
-	margin: 5px 0px;
-	width: 100%;
-	outline: none;
-	background: #fff;
-	display: block;
-	float: none;
-	line-height: 26px;
-	height: 26px;
-}
-
-.view-adminruleeditor #question-attributes {
-	display:none;
-	padding-left:0px;
-}
-
-.view-adminruleeditor #question-attributes h2 {
-	margin-left:10px;
-}
-
-.view-adminruleeditor #question-attributes h3 {
-	font-size:16px;
-	margin-top:0;
-}
-
-.view-adminruleeditor #question-attributes .conditions-list li.shown {
-	display:list-item;
-}
-
-.view-adminruleeditor #question-attributes .conditions-group-heading {
-	font-weight:bold;
-	margin-top:5px;
-	margin-left:10px;
-	margin-bottom:5px;
-	font-size:14px;
-}
-
-.view-adminruleeditor #question-attributes .conditions-list .answer-group {
-	display:none;
-	padding:0px;
-}
-
-.view-adminruleeditor .notes {
-
-}
-
-/* Panel ElementAttributes - END */
-
-/* Panel Example - START */
+/* A custom condition type's panel may carry a note above its chips */
+.view-adminruleeditor .cb-rule-custom-notes,
 .view-adminruleeditor .custom-conditions-notes {
 	margin-bottom:15px;
 }
-/* Panel Example - END */

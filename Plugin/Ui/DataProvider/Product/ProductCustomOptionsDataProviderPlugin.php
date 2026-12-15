@@ -1,16 +1,16 @@
 <?php
 
-namespace Rovexo\Configbox\Plugin\Ui\DataProvider\Product;
+namespace Rovexo\Cbx\Plugin\Ui\DataProvider\Product;
 
 use Magento\Catalog\Ui\DataProvider\Product\ProductCustomOptionsDataProvider;
-use Rovexo\Configbox\Model\Prepare;
-use Rovexo\Configbox\Plugin\Ui\DataProvider\Product\Form\Modifier\CustomOptionsPlugin;
+use Rovexo\Cbx\Model\Prepare;
+use Rovexo\Cbx\Plugin\Ui\DataProvider\Product\Form\Modifier\CustomOptionsPlugin;
 
 /**
  * Class ProductCustomOptionsDataProviderPlugin
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at

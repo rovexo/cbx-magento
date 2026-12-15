@@ -1,6 +1,6 @@
 <?php
 
-namespace Rovexo\Configbox\Plugin\Ui\DataProvider\Product\Form\Modifier;
+namespace Rovexo\Cbx\Plugin\Ui\DataProvider\Product\Form\Modifier;
 
 use Exception;
 use Magento\Catalog\Model\Locator\LocatorInterface;
@@ -8,14 +8,14 @@ use Magento\Catalog\Ui\DataProvider\Product\Form\Modifier\CustomOptions;
 use Magento\Ui\Component\Container;
 use Magento\Ui\Component\Form\Element\Select;
 use Magento\Ui\Component\Form\Field;
-use Rovexo\Configbox\Model\Config\Source\Product\Options\ConfigBox;
-use Rovexo\Configbox\Model\Prepare;
+use Rovexo\Cbx\Model\Config\Source\Product\Options\ConfigBox;
+use Rovexo\Cbx\Model\Prepare;
 
 /**
  * Class CustomOptionsPlugin
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -87,15 +87,15 @@ class CustomOptionsPlugin
      */
     public function afterModifyMeta(CustomOptions $subject, $result)
     {
-        $configBoxOption = array(
-            static::TYPE_OPTION_NAME => array(
-                'values' => array(static::TYPE_CONFIG_BOX),
-                'indexes' => array(
+        $configBoxOption = [
+            static::TYPE_OPTION_NAME => [
+                'values' => [static::TYPE_CONFIG_BOX],
+                'indexes' => [
                     static::GRID_TYPE_CONFIG_BOX,
                     static::FIELD_CONFIG_BOX_SELECT
-                )
-            )
-        );
+                ]
+            ]
+        ];
         $mergedOptions = array_merge(
             $result[CustomOptions::GROUP_CUSTOM_OPTIONS_NAME]['children']
             [CustomOptions::GRID_OPTIONS_NAME]['children']['record']['children']
@@ -125,10 +125,10 @@ class CustomOptionsPlugin
      */
     protected function _getConfigBoxConfig($sortOrder)
     {
-        return array(
-            'arguments' => array(
-                'data' => array(
-                    'config' => array(
+        return [
+            'arguments' => [
+                'data' => [
+                    'config' => [
                         'componentType' => Container::NAME,
                         'formElement' => Container::NAME,
                         'component' => 'Magento_Ui/js/form/components/group',
@@ -139,14 +139,14 @@ class CustomOptionsPlugin
                         'sortOrder' => $sortOrder,
                         'fieldTemplate' => 'Magento_Catalog/form/field',
                         'visible' => false,
-                    ),
-                ),
-            ),
-            'children' => array(
+                    ],
+                ],
+            ],
+            'children' => [
                 // phpcs:ignore
                 static::FIELD_CONFIG_BOX_SELECT => $this->_getConfigBoxElementConfig(10),
-            )
-        );
+            ]
+        ];
     }
 
     /**
@@ -158,10 +158,10 @@ class CustomOptionsPlugin
      */
     protected function _getConfigBoxElementConfig($sortOrder)
     {
-        return array(
-            'arguments' => array(
-                'data' => array(
-                    'config' => array(
+        return [
+            'arguments' => [
+                'data' => [
+                    'config' => [
                         'label' => __('Select Configbox Product to Associate'),
                         'formElement' => Select::NAME,
                         'componentType' => Field::NAME,
@@ -169,13 +169,13 @@ class CustomOptionsPlugin
                         'sortOrder' => $sortOrder,
                         'visible' => false,
                         'options' => $this->_configBoxOptions->toOptionArray(),
-                        'validation' => array(
+                        'validation' => [
                             'required-entry' => true
-                        )
-                    ),
-                ),
-            ),
-        );
+                        ]
+                    ],
+                ],
+            ],
+        ];
     }
 
     /**

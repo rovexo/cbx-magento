@@ -13,9 +13,9 @@ define(['cbj'], function(cbj) {
 	var module = {
 
 		/**
-		 * Init code for product listing pages (see ConfigboxViewProductListing).
+		 * Init code for product list pages (see ConfigboxViewProductlist).
 		 */
-		initEcListingPage: function() {
+		initEcListPage: function() {
 
 			// Get the script tag holding the product data JSON (see template analytic-data in template folder)
 			var productListDataTag = cbj('#product-list-data');
@@ -120,7 +120,7 @@ define(['cbj'], function(cbj) {
 		},
 
 		/**
-		 * Init code for product listing pages (see ConfigboxViewConfiguratorpage).
+		 * Init code for product list pages (see ConfigboxViewConfiguratorpage).
 		 */
 		initEcConfiguratorPage: function() {
 
@@ -163,15 +163,16 @@ define(['cbj'], function(cbj) {
 		initEcCartPage: function() {
 
 			// Add to remove click handler from cart
-			cbj('.trigger-ga-track-remove-position').click(function(e) {
+			cbj('.trigger-ga-track-remove-position').click(function() {
 
 				// Ignore in case we got no GA plugin at all
 				if (!module.gaLoaded()) {
 					return;
 				}
 
-				// Prevent the default click action
-				e.preventDefault();
+				// Tracking only. The removal itself is configbox/cart's (initLinkTasks): it POSTs
+				// cart/removePosition with the form token and reloads. Following the link here would be a
+				// GET to removeCartPosition, which the request guards refuse (KenedoController).
 
 				// Get the script tag holding the cart data JSON (see template metadata in template folder)
 				var cartsDataTag = cbj('#cart-data');
@@ -186,7 +187,6 @@ define(['cbj'], function(cbj) {
 
 				// Extract product data needed for the tracking
 				var el = cbj(this);
-				var url = el.attr('href');
 				var positionId = el.attr('data-position-id');
 
 				// In case the cart templates are outdated
@@ -198,9 +198,7 @@ define(['cbj'], function(cbj) {
 					return item.positionId === positionId;
 				});
 
-				module.trackRemoveFromCart(cartPositionData, function () {
-					document.location = url;
-				});
+				module.trackRemoveFromCart(cartPositionData, function () {});
 
 			});
 
@@ -301,7 +299,7 @@ define(['cbj'], function(cbj) {
 		},
 
 		/**
-		 * Data comes from ConfigboxViewProductlisting, template metadata.php
+		 * Data comes from ConfigboxViewProductlist, template metadata.php
 		 *
 		 * @param {Array|{id: number|string, product_id: number, name: string, list: string}[]} data
 		 */
@@ -333,7 +331,7 @@ define(['cbj'], function(cbj) {
 		},
 
 		/**
-		 * Data comes from ConfigboxViewProductlisting, template metadata.php
+		 * Data comes from ConfigboxViewProductlist, template metadata.php
 		 *
 		 * @param {{id: number|string, product_id: number, name: string, list: string}} data
 		 * @param callback

@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<ruleset name="ConfigBox Magento 2 Module">
+    <description>
+        Coding standard for the ConfigBox Magento 2 module.
+
+        Unlike the library (see cb-lib/phpcs.xml.dist, which is defect-only by necessity),
+        this tree is small and genuinely Magento code, so it gets the real thing: the
+        official Magento 2 coding standard, in full.
+
+        That is affordable here. Measured 2026-07-20 against magento/magento-coding-standard:
+        29 files, 0 errors, 153 warnings, 145 of them auto-fixable by phpcbf. Being able to
+        hold this tree at zero is the whole reason for enforcing the full standard on it.
+
+        The standard comes from docroot/vendor/magento/magento-coding-standard, installed by
+        the harness site's composer. It is NOT vendored into this module - the module ships
+        to customers and must not carry a dev toolchain. A checkout without that harness
+        (a plain clone of the module) therefore cannot run this ruleset; that is intended.
+    </description>
+
+    <file>.</file>
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="p"/>
+
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    <!-- Symlink into cb-lib/assets; the library owns those files and lints them itself. -->
+    <exclude-pattern>*/lib-assets/*</exclude-pattern>
+
+    <rule ref="Magento2"/>
+</ruleset>

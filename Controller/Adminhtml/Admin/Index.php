@@ -1,7 +1,7 @@
 <?php
 /** @noinspection DuplicatedCode */
 
-namespace Rovexo\Configbox\Controller\Adminhtml\Admin;
+namespace Rovexo\Cbx\Controller\Adminhtml\Admin;
 
 use Exception;
 use KRequest;
@@ -16,13 +16,45 @@ use KenedoPlatform;
  * Class Index
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
  */
 class Index extends Action
 {
+
+    /**
+     * Opens a ConfigBox screen from a link that has no secret key - the links in ConfigBox's mails
+     * (KenedoPlatformMagento2::getBackOfficeUrl(): a new account request, an agent order to approve).
+     *
+     * Magento's admin URLs carry a key per admin session, which a mail cannot know; Magento sends a
+     * request without a valid key to the start page. Here a signed-in admin's key-less GET that only
+     * DISPLAYS a screen (no task, or task=display) is redirected to the same screen with their own key,
+     * so the check then passes as usual. Everything else - a task, a POST, an XHR - goes through
+     * Magento's own check unchanged; a GET that would change something still needs the key.
+     *
+     * @return bool
+     */
+    public function _processUrlKeys()
+    {
+        $request = $this->getRequest();
+        $displayOnly = in_array((string)$request->getParam('task', ''), ['', 'display'], true);
+        $isXhr = $request->getQuery('isAjax', false) || $request->getQuery('ajax', false)
+            || (string)$request->getParam('output_mode', '') === 'view_only';
+
+        if ($this->_auth->isLoggedIn() && !$request->isPost() && $displayOnly && !$isXhr
+            && $this->_backendUrl->useSecretKey() && !$this->_validateSecretKey()) {
+            $params = $request->getParams();
+            unset($params['key'], $params['form_key']);
+            $this->_actionFlag->set('', self::FLAG_NO_DISPATCH, true);
+            $this->_actionFlag->set('', self::FLAG_NO_POST_DISPATCH, true);
+            $this->_redirect('configbox/admin/index', $params);
+            return false;
+        }
+
+        return parent::_processUrlKeys();
+    }
 
     /**
      * The main execute() method
@@ -42,15 +74,19 @@ class Index extends Action
             KRequest::setVar('controller', 'admindashboard');
         }
 
-		$outputMode = KenedoPlatform::p()->getOutputMode();
+        $outputMode = KenedoPlatform::p()->getOutputMode();
 
-		if ($outputMode == 'view_only' || $outputMode == 'in_html_doc') {
-			KenedoPlatform::p()->echoOutput($this->getOutput());
-		} else {
-			$this->_view->loadLayout();
-			$this->_view->renderLayout();
-		}
-
+        if ($outputMode == 'view_only' || $outputMode == 'in_html_doc') {
+            KenedoPlatform::p()->echoOutput($this->getOutput());
+        } else {
+            $this->_view->loadLayout();
+            // Magento's own header row names the page ("CBX", as the menu entry does) and the
+            // sidebar marks the CBX entry as the current one. ConfigBox's own view title (Products,
+            // Settings...) stays in the content below, as on Joomla.
+            $this->_setActiveMenu('Rovexo_Cbx::configbox');
+            $this->_view->getPage()->getConfig()->getTitle()->prepend(__('CBX'));
+            $this->_view->renderLayout();
+        }
     }
 
     /**
@@ -91,14 +127,14 @@ class Index extends Action
                 $controller->redirect();
             } else {
                 // Send output through observers
-                KenedoObserver::triggerEvent('onBeforeRender', array(&$output));
+                KenedoObserver::triggerEvent('onBeforeRender', [&$output]);
 
                 // Render the output
                 $output = KenedoPlatform::p()->getRenderedOutput($output);
 
                 // Restore error handler to give the platform a normal environment
                 KenedoPlatform::p()->restoreErrorHandler();
-				KenedoPlatform::p()->restoreExceptionHandler();
+                KenedoPlatform::p()->restoreExceptionHandler();
 
             }
         }

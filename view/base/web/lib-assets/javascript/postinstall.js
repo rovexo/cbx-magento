@@ -1,7 +1,7 @@
 /**
  * @module configbox/postinstall
  */
-define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
+define(['cbj', 'configbox/server','configbox/tomselect'], function(cbj, server, tomselect) {
 	"use strict";
 
 	/**
@@ -32,9 +32,7 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 			// Set state data for current step
 			window.history.replaceState({step: cbj('.cube').attr('id').replace('step-', '')}, window.document.title, window.location.href);
 
-			cbj('.chosen-select').chosen({
-				width:'100%'
-			});
+			cbj('.chosen-select').each(function(){ tomselect.enhance(this); });
 
 			window.addEventListener('popstate', function(event) {
 				if (typeof(event.state) !== 'undefined' && event.state.step) {
@@ -53,8 +51,10 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 				};
 
 				var dataOk = true;
+				// A stored key is never put into the page: an empty field keeps it.
+				const keyStored = step.find('#licenseKey').data('key-stored') === 1;
 				cbj.each(data, function(id, item) {
-					if (item.trim() === '') {
+					if (item.trim() === '' && !(id === 'licenseKey' && keyStored)) {
 						dataOk = false;
 						step.find('#' + id).closest('.form-group').addClass('has-error');
 					}
@@ -68,38 +68,39 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 				module.goToStep(cbj(this).data('next-step'));
 
-				server.makeRequest('adminpostinstall', 'storeLicenseKey', data)
+				server.request('adminpostinstall', 'storeLicenseKey', data)
 
-					.fail(function() {
-						window.alert('An error has occurred. Please contact Rovexo to sort this out.');
-					})
-
-					.done(function(response) {
+					// server.request() is a native Promise, not a jQuery Deferred: it RESOLVES for every
+					// HTTP status (a 422 is an answer) and rejects only when the request never completed.
+					.then(function(response) {
 
 						step.find('.has-error').removeClass('has-error');
 						step.find('.validation-placeholder').each(function() {
 							cbj(this).text('');
 						});
 
-						if (response.success === false) {
+						// The status is the outcome now, and validation issues arrive as
+						// {field, code, message} objects rather than an id => text map.
+						if (!response.ok) {
 
 							module.goToStep(currentStep);
 
-							if (response.validationIssues.length !== 0) {
+							cbj.each(response.validationIssues, function(i, issue) {
+								const group = step.find('#' + issue.field).closest('.form-group');
+								group.addClass('has-error');
+								group.find('.validation-placeholder').text(issue.message);
+							});
 
-								cbj.each(response.validationIssues, function(id, text) {
-									step.find('#' + id).closest('.form-group').addClass('has-error');
-									step.find('#' + id).closest('.form-group').find('.validation-placeholder').text(text);
-								});
-
-							}
-
-							if (response.errors.length !== 0) {
+							if (response.validationIssues.length === 0 && response.errors.length !== 0) {
 								window.alert(response.errors.join("\n"));
 							}
 
 						}
 
+					})
+
+					.catch(function() {
+						window.alert(cbj('.view-adminpostinstall').data('text-error') || 'Something went wrong. Please try again, or contact Rovexo if it keeps happening.');
 					});
 
 			});
@@ -132,38 +133,39 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 				module.goToStep(cbj(this).data('next-step'));
 
-				server.makeRequest('adminpostinstall', 'storeShopData', data)
+				server.request('adminpostinstall', 'storeShopData', data)
 
-					.fail(function() {
-						window.alert('An error has occurred. Please contact Rovexo to sort this out.');
-					})
-
-					.done(function(response) {
+					// server.request() is a native Promise, not a jQuery Deferred: it RESOLVES for every
+					// HTTP status (a 422 is an answer) and rejects only when the request never completed.
+					.then(function(response) {
 
 						step.find('.has-error').removeClass('has-error');
 						step.find('.validation-placeholder').each(function() {
 							cbj(this).text('');
 						});
 
-						if (response.success === false) {
+						// The status is the outcome now, and validation issues arrive as
+						// {field, code, message} objects rather than an id => text map.
+						if (!response.ok) {
 
 							module.goToStep(currentStep);
 
-							if (response.validationIssues.length !== 0) {
+							cbj.each(response.validationIssues, function(i, issue) {
+								const group = step.find('#' + issue.field).closest('.form-group');
+								group.addClass('has-error');
+								group.find('.validation-placeholder').text(issue.message);
+							});
 
-								cbj.each(response.validationIssues, function(id, text) {
-									step.find('#' + id).closest('.form-group').addClass('has-error');
-									step.find('#' + id).closest('.form-group').find('.validation-placeholder').text(text);
-								});
-
-							}
-
-							if (response.errors.length !== 0) {
+							if (response.validationIssues.length === 0 && response.errors.length !== 0) {
 								window.alert(response.errors.join("\n"));
 							}
 
 						}
 
+					})
+
+					.catch(function() {
+						window.alert(cbj('.view-adminpostinstall').data('text-error') || 'Something went wrong. Please try again, or contact Rovexo if it keeps happening.');
 					});
 
 			});
@@ -183,38 +185,39 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 				module.goToStep(cbj(this).data('next-step'));
 
-				server.makeRequest('adminpostinstall', 'storeTaxData', data)
+				server.request('adminpostinstall', 'storeTaxData', data)
 
-					.fail(function() {
-						window.alert('An error has occurred. Please contact Rovexo to sort this out.');
-					})
-
-					.done(function(response) {
+					// server.request() is a native Promise, not a jQuery Deferred: it RESOLVES for every
+					// HTTP status (a 422 is an answer) and rejects only when the request never completed.
+					.then(function(response) {
 
 						step.find('.has-error').removeClass('has-error');
 						step.find('.validation-placeholder').each(function() {
 							cbj(this).text('');
 						});
 
-						if (response.success === false) {
+						// The status is the outcome now, and validation issues arrive as
+						// {field, code, message} objects rather than an id => text map.
+						if (!response.ok) {
 
 							module.goToStep(currentStep);
 
-							if (response.validationIssues.length !== 0) {
+							cbj.each(response.validationIssues, function(i, issue) {
+								const group = step.find('#' + issue.field).closest('.form-group');
+								group.addClass('has-error');
+								group.find('.validation-placeholder').text(issue.message);
+							});
 
-								cbj.each(response.validationIssues, function(id, text) {
-									step.find('#' + id).closest('.form-group').addClass('has-error');
-									step.find('#' + id).closest('.form-group').find('.validation-placeholder').text(text);
-								});
-
-							}
-
-							if (response.errors.length !== 0) {
+							if (response.validationIssues.length === 0 && response.errors.length !== 0) {
 								window.alert(response.errors.join("\n"));
 							}
 
 						}
 
+					})
+
+					.catch(function() {
+						window.alert(cbj('.view-adminpostinstall').data('text-error') || 'Something went wrong. Please try again, or contact Rovexo if it keeps happening.');
 					});
 
 			});
@@ -233,38 +236,39 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 				module.goToStep(cbj(this).data('next-step'));
 
-				server.makeRequest('adminpostinstall', 'storeLanguageTags', data)
+				server.request('adminpostinstall', 'storeLanguageTags', data)
 
-					.fail(function() {
-						window.alert('An error has occurred. Please contact Rovexo to sort this out.');
-					})
-
-					.done(function(response) {
+					// server.request() is a native Promise, not a jQuery Deferred: it RESOLVES for every
+					// HTTP status (a 422 is an answer) and rejects only when the request never completed.
+					.then(function(response) {
 
 						step.find('.has-error').removeClass('has-error');
 						step.find('.validation-placeholder').each(function() {
 							cbj(this).text('');
 						});
 
-						if (response.success === false) {
+						// The status is the outcome now, and validation issues arrive as
+						// {field, code, message} objects rather than an id => text map.
+						if (!response.ok) {
 
 							module.goToStep(currentStep);
 
-							if (response.validationIssues.length !== 0) {
+							cbj.each(response.validationIssues, function(i, issue) {
+								const group = step.find('#' + issue.field).closest('.form-group');
+								group.addClass('has-error');
+								group.find('.validation-placeholder').text(issue.message);
+							});
 
-								cbj.each(response.validationIssues, function(id, text) {
-									step.find('#' + id).closest('.form-group').addClass('has-error');
-									step.find('#' + id).closest('.form-group').find('.validation-placeholder').text(text);
-								});
-
-							}
-
-							if (response.errors.length !== 0) {
+							if (response.validationIssues.length === 0 && response.errors.length !== 0) {
 								window.alert(response.errors.join("\n"));
 							}
 
 						}
 
+					})
+
+					.catch(function() {
+						window.alert(cbj('.view-adminpostinstall').data('text-error') || 'Something went wrong. Please try again, or contact Rovexo if it keeps happening.');
 					});
 
 			});
@@ -297,37 +301,36 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 				module.goToStep(cbj(this).data('next-step'));
 
-				server.makeRequest('adminpostinstall', 'storeCurrencies', data)
+				server.request('adminpostinstall', 'storeCurrencies', data)
 
-					.fail(function() {
-						window.alert('An error has occurred. Please contact Rovexo to sort this out.');
-					})
-
-					.done(function(response) {
+					// server.request() is a native Promise, not a jQuery Deferred: it RESOLVES for every
+					// HTTP status (a 422 is an answer) and rejects only when the request never completed.
+					.then(function(response) {
 
 						step.find('.has-error').removeClass('has-error');
 						step.find('.validation-placeholder').each(function() {
 							cbj(this).text('');
 						});
 
-						if (response.success === false) {
+						// The status is the outcome now; issues are {field, code, message} objects.
+						if (!response.ok) {
 
 							module.goToStep(currentStep);
 
-							if (response.validationIssues.length !== 0) {
-								cbj.each(response.validationIssues, function(id, errorMsg) {
-									step.find('.validation-placeholder').append('<div>' + errorMsg + '</div>');
-								});
-							}
+							cbj.each(response.validationIssues, function(i, issue) {
+								step.find('.validation-placeholder').append('<div>' + issue.message + '</div>');
+							});
 
-							if (response.errors.length !== 0) {
-								cbj.each(response.errors, function(id, errorMsg) {
-									step.find('.validation-placeholder').append('<div>' + errorMsg + '</div>');
-								});
-							}
+							cbj.each(response.errors, function(i, message) {
+								step.find('.validation-placeholder').append('<div>' + message + '</div>');
+							});
 
 						}
 
+					})
+
+					.catch(function() {
+						window.alert(cbj('.view-adminpostinstall').data('text-error') || 'Something went wrong. Please try again, or contact Rovexo if it keeps happening.');
 					});
 
 
@@ -335,7 +338,8 @@ define(['cbj', 'configbox/server','cbj.chosen'], function(cbj, server) {
 
 			cbj(document).on('click', '.trigger-finish-postinstall', function() {
 
-				var urlDashboard = cbj(this).closest('.view-adminpostinstall').data('url-dashboard');
+				// "Continue with the setup assistant" names its own target; "Finish" goes to the dashboard.
+				const urlDashboard = cbj(this).data('url') || cbj(this).closest('.view-adminpostinstall').data('url-dashboard');
 
 				cbj('.cube').addClass('fallen');
 

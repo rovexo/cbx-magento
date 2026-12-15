@@ -1,7 +1,7 @@
 /**
  * @module configbox/calcCode
  */
-define(['cbj', 'cbj.chosen'], function(cbj) {
+define(['cbj', 'configbox/tomselect'], function(cbj, tomselect) {
 
 	"use strict";
 
@@ -25,7 +25,7 @@ define(['cbj', 'cbj.chosen'], function(cbj) {
 			});
 
 			// Make dropdowns searchable
-			cbj('.view-admincalccode select').chosen();
+			cbj('.view-admincalccode select').each(function(){ tomselect.enhance(this); });
 
 		}
 

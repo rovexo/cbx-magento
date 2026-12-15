@@ -40,13 +40,24 @@
 		paths: {
 			// Mind this is a directory
 			'configbox':					'javascript',
-			// So is this
 			'configbox/custom': 			appConfig.urlCustomAssets + '/javascript',
-			'kenedo':						'kenedo/assets/javascript/kenedo',
+			'kenedo':						'kenedo/kenedo',
+			'configbox/properties/rule':				'javascript/properties/rule',
+			'configbox/properties/groupPrice':			'javascript/properties/groupPrice',
+			'configbox/properties/calculation':			'javascript/properties/calculation',
+			'configbox/properties/calculationOverride':	'javascript/properties/calculationOverride',
+			'configbox/properties/translatable':		'javascript/properties/translatable',
+			'configbox/properties/dropdown':			'javascript/properties/dropdown',
+			'configbox/properties/file':				'javascript/properties/file',
+			'configbox/properties/image':				'javascript/properties/image',
+			'configbox/properties/multiselect':			'javascript/properties/multiselect',
+			'configbox/tomselect':			'javascript/tomselect',
+			'configbox/timezone':			'javascript/timezone',
 			'configbox/customerform':		'javascript/customerform',
+			'configbox/currencySwitcher':	'javascript/currencySwitcher',
 			'configbox/server':				'javascript/server',
 			'configbox/configurator': 		'javascript/configurator',
-			'configbox/productlisting': 	'javascript/productlisting',
+			'configbox/productlist': 		'javascript/productlist',
 			'configbox/user': 				'javascript/user',
 			'configbox/questions': 			'javascript/questions',
 			'configbox/admin': 				'javascript/admin',
@@ -61,7 +72,7 @@
 			'bootstrap': 					'kenedo/external/bootstrap-5.3.8/js/bootstrap.bundle',
 			'cbj.bootstrap':				'javascript/cbj.bootstrap',
 			'cbj.chosen': 					'kenedo/external/jquery.chosen-1.8.7/chosen.jquery',
-			'cbj.colorbox': 				'kenedo/external/jquery.colorbox-1.6.4/jquery.colorbox',
+			'tomselect': 					'kenedo/external/tom-select-2.6.2/js/tom-select.complete',
 			'cbj.dragtable':				'kenedo/external/jquery.dragtable-3.0.0/jquery.dragtable',
             'cbj.spectrum':				    'kenedo/external/jquery.spectrum-2.0.10/spectrum',
 			'cbj.touchpunch':			    'kenedo/external/jquery.ui.touch-punch-0.2.3/jquery.ui.touch-punch',
@@ -141,6 +152,31 @@
 
 		let doneModuleCalls = [];
 
+		// The browser's time zone, for the times the server shows (ConfigboxTimeZoneHelper), and the "Time
+		// zone" selects of the account forms, wherever a view brings one.
+		window.cbrequire(['configbox/timezone'], function(timezone) {
+			timezone.rememberBrowserZone();
+			timezone.initSelects(document);
+			document.addEventListener('cbx:view-ready', function(event) {
+				if (event.detail.wrapper.querySelector('select[data-cb-timezone]')) {
+					timezone.initSelects(event.detail.wrapper);
+				}
+			});
+		});
+
+		// The form token (configbox/server armForms()): loading the module makes every request of cbj carry
+		// it; the POST forms of the page get it now, those of views that arrive later when they are ready,
+		// and any other one at the moment it is sent.
+		window.cbrequire(['configbox/server'], function(server) {
+			server.armForms(document);
+			document.addEventListener('cbx:view-ready', function(event) {
+				server.armForms(event.detail.wrapper);
+			});
+			document.addEventListener('submit', function(event) {
+				server.armForm(event.target);
+			}, true);
+		});
+
 		// Keeping track of existing stylesheets (since we can't trust the head data due to sheet concatenators)
 		let existingStylesheets = [];
 
@@ -150,14 +186,68 @@
 		}
 
 		/**
+		 * Announce that a view's init calls have run and it is ready to be interacted with.
+		 *
+		 * Two channels, because the two kinds of consumer cannot use the same one. The CSS class is
+		 * for anything watching the DOM from outside the page - a browser test waiting for
+		 * `.view-init-done` before it clicks, a stylesheet holding back a control until it works.
+		 * The event is for code running IN the page: a host-platform integration or a customization
+		 * that has to run after ConfigBox has bound its handlers, and would otherwise have to guess.
+		 *
+		 * The view element is passed to the event so a handler can tell WHICH view became ready -
+		 * several are initialised in one pass, and subviews arrive long after the first render.
+		 *
+		 * @param {jQuery} view The view's wrapping element (.cb-content.kenedo-view.view-<name>)
+		 * @fires Event:cbViewInitialized
+		 */
+		let markInitialised = function(view) {
+
+			view.addClass('view-init-done');
+			cbj(document).trigger('cbViewInitialized', [view]);
+
+			// THE VIEW LIFECYCLE EVENT. One native event, one convention: 'cbx:view-ready' fires
+			// on the view's wrapper (bubbling) exactly once per wrapper, at the moment its init
+			// calls have RUN — initial page load and XHR injection alike. Listen on document and
+			// filter by detail.view:
+			//
+			//   document.addEventListener('cbx:view-ready', function(event) {
+			//       if (event.detail.view === 'admintemplate') { /* ... */ }
+			//   });
+			//
+			// detail.wrapper is THIS wrapper element, so a listener works per instance even when
+			// the same view appears twice on a page. Convention for future lifecycle events:
+			// 'cbx:<subject>-<state>', a native CustomEvent (visible to both addEventListener and
+			// cbj.on — the jQuery-triggered cbViewInitialized above is invisible to the former),
+			// bubbling, with the facts in detail.
+			view.get(0).dispatchEvent(new CustomEvent('cbx:view-ready', {
+				bubbles: true,
+				detail: {
+					view: view.data('view-id') || '',
+					wrapper: view.get(0)
+				}
+			}));
+
+		};
+
+		/**
 		 * This function looks into all .cb-content wrappers and checks if there are JS calls to make or CSS to load
 		 * @listens Event:cbViewInjected
 		 */
 		let onViewsInjected = function() {
 
-			cbj('.cb-content:not(.view-processed)').each(function() {
+			cbj('.cb-content:not(.view-init-started)').each(function() {
 
 				let view = cbj(this);
+
+				// Claim the view BEFORE doing anything with it. This is the re-entry guard - it is what
+				// stops the next `cbViewInjected` from walking a view already being set up - and a guard
+				// that is set at the END of the iteration does not guard the iteration itself.
+				//
+				// It is also the honest name for what it means. It was called `view-processed`, which
+				// read like a finish line and was widely used as one; it never was. The init calls below
+				// run inside an asynchronous `cbrequire` callback, so at this point the view's modules
+				// have not loaded and its handlers do not exist. `view-init-done` is the finish line.
+				view.addClass('view-init-started');
 
 				// Get data from view wrapper
 				let styleSheets = cbj(this).data('stylesheets');
@@ -282,12 +372,21 @@
 
 						});
 
+						// Every init call for this view has now RUN, so its handlers are bound and the
+						// view is genuinely interactive. This is the moment `view-init-started` cannot
+						// speak for: it was set synchronously above, while this callback waits on an
+						// asynchronous AMD load. The gap between the two is why a click on a freshly
+						// rendered view gets swallowed with no error at all.
+						markInitialised(view);
+
 					});
 
 				}
-
-				// Finally, add a CSS class so subsequent calls won't process that view again
-				view.addClass('view-processed');
+				else {
+					// No init calls at all, so nothing can be pending - the view is interactive as soon
+					// as it is in the DOM.
+					markInitialised(view);
+				}
 
 			});
 

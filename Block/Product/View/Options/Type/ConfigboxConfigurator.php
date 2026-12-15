@@ -1,14 +1,14 @@
 <?php
 
-namespace Rovexo\Configbox\Block\Product\View\Options\Type;
+namespace Rovexo\Cbx\Block\Product\View\Options\Type;
 
-use Rovexo\Configbox\Model\Prepare;
+use Rovexo\Cbx\Model\Prepare;
 
 /**
  * Class ConfigBoxConfigurator
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -29,7 +29,7 @@ class ConfigboxConfigurator extends \Magento\Catalog\Block\Product\View\Options\
         \Magento\Framework\Pricing\Helper\Data $pricingHelper,
         \Magento\Catalog\Helper\Data $catalogData,
         Prepare $prepare,
-        array $data = array()
+        array $data = []
     ) {
         parent::__construct($context, $pricingHelper, $catalogData, $data);
         $this->_prepare = $prepare;
@@ -48,6 +48,14 @@ class ConfigboxConfigurator extends \Magento\Catalog\Block\Product\View\Options\
      * @return array
      * @throws \Exception
      */
+    /**
+     * @return \Rovexo\Cbx\Model\PricesOnRequest
+     */
+    private function getPricesOnRequest()
+    {
+        return \Magento\Framework\App\ObjectManager::getInstance()->get(\Rovexo\Cbx\Model\PricesOnRequest::class);
+    }
+
     public function getConfigInfo()
     {
         $product = $this->getProduct();
@@ -60,13 +68,18 @@ class ConfigboxConfigurator extends \Magento\Catalog\Block\Product\View\Options\
 
         if ($options) {
             $configInfo = json_decode($options[$optionId], true);
+            // A line opened from the cart carries its totals; a customer who may not see ConfigBox
+            // prices gets the configuration without them (see Model\PricesOnRequest).
+            if (is_array($configInfo) && $this->getPricesOnRequest()->hidesPrices()) {
+                $configInfo = \ConfigboxConfiguratorApiHelper::withoutPriceData($configInfo);
+            }
         } else {
-            $configInfo = array(
+            $configInfo = [
                 'mage_prod_id' => $mageProdId,
                 'prod_id' => $this->_prepare->getCbProductId($mageProdId),
-                'selections' => array(),
+                'selections' => [],
                 'position_id' => null,
-            );
+            ];
         }
 
         return $configInfo;

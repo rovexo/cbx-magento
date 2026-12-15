@@ -2,6 +2,19 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <event name="catalog_product_option_price_configuration_after">
-        <observer name="cb_pricing" instance="Rovexo\Configbox\Observer\CbPrice"/>
+        <observer name="cb_pricing" instance="Rovexo\Cbx\Observer\CbPrice"/>
+    </event>
+    <!-- Prices on request (Model\PricesOnRequest): the page cache varies by the gate... -->
+    <event name="controller_action_predispatch">
+        <observer name="cb_prices_on_request_context" instance="Rovexo\Cbx\Observer\PricesOnRequestContext"/>
+        <!-- Links to Approvals and Quotes in the header: the page cache varies by who gets them. -->
+        <observer name="cb_staff_pages_context" instance="Rovexo\Cbx\Observer\StaffPagesContext"/>
+    </event>
+    <!-- ...and Magento's own can_show_price flag follows it. -->
+    <event name="catalog_product_load_after">
+        <observer name="cb_prices_on_request" instance="Rovexo\Cbx\Observer\PricesOnRequestProducts"/>
+    </event>
+    <event name="catalog_product_collection_load_after">
+        <observer name="cb_prices_on_request" instance="Rovexo\Cbx\Observer\PricesOnRequestProducts"/>
     </event>
 </config>

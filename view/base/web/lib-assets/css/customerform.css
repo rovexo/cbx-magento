@@ -50,45 +50,6 @@
 
 .view-customerform .form-field {
 	position:relative;
-	white-space: nowrap;
-}
-
-.view-customerform .field-label:after {
-	content:'*';
-	padding-left:2px;
-	visibility: hidden;
-	color:#666;
-}
-
-.view-customerform .customer-field-register .field-label:after {
-	display:none;
-}
-
-.view-customerform .required-field .field-label:after {
-	visibility: visible;
-}
-
-.view-customerform input[type=checkbox] {
-	position: relative;
-	top: -2px;
-	margin-right: 1px;
-	margin-top: 0;
-}
-
-.view-customerform.cb-content .chosen-container .chosen-single {
-	display:block;
-	height: calc(1.5em + .75rem + 2px);
-	padding: .375rem .75rem;
-	font-size: 1rem;
-	font-weight: 400;
-	line-height: 1.5;
-	color: #495057;
-	background:#fff;
-}
-
-.view-customerform.cb-content .chosen-container-single .chosen-single div b:before {
-	position: relative;
-	top:5px;
 }
 
 .view-customerform .customer-field {
@@ -113,71 +74,88 @@
 	margin-bottom:0px;
 }
 
-.view-customerform .chosen-container {
-	width:100%!important;
+.view-customerform .ts-wrapper {
+	width:100%;
 }
 
-.view-customerform .invalid {
-	color:inherit;
-	font-weight:normal;
-}
-
-.view-customerform .customer-form-sections .chosen-container,
+.view-customerform .customer-form-sections .ts-wrapper .ts-control,
 .view-customerform .customer-form-sections .form-control {
-	margin-bottom:5px;
 	outline:none;
-	border-radius:0;
 }
 
 .view-customerform .account-exists-section {
 	display:none;
 }
 
-.view-customerform .required .field-label:after {
+/* ---------------------------------------------------------------------------
+   Floating labels (Bootstrap 5 .form-floating)
+
+   Text inputs and plain selects get the stock Bootstrap behavior. The selects
+   are Tom Select-enhanced, though: Tom Select hides the <select> and injects a
+   .ts-wrapper sibling, which Bootstrap's floating CSS knows nothing about. The
+   rules below make the .ts-control take the shape of a floated .form-select and
+   keep the label permanently floated - the same resting state Bootstrap gives
+   native selects, since a select always "has a value".
+
+   The floated label is not faded on top of Bootstrap: 5.3 already fades a
+   floated label's colour, and the .65 opacity these rules used to add as well
+   (a Bootstrap 5.0-5.2 idiom) left the label at 2.5:1 - it now matches the text
+   fields' floated labels.
+
+   Colours: this form shows in the admin too, and there it follows the admin's
+   light/dark scheme through a --cb-* token (admin-theme.css). The storefront
+   does not load admin-theme.css, so there the var() resolves to its fallback,
+   which is the light value the rule has always had.
+--------------------------------------------------------------------------- */
+
+.view-customerform .form-floating > .ts-wrapper .ts-control {
+	min-height: calc(calc(3.5 * var(--cbx-rem, 1rem)) + var(--bs-border-width, 1px) * 2);
+	padding-top: calc(1.625 * var(--cbx-rem, 1rem));
+	padding-bottom: calc(.625 * var(--cbx-rem, 1rem));
+	padding-left: calc(.75 * var(--cbx-rem, 1rem));
+}
+
+.view-customerform .form-floating > .ts-wrapper ~ label {
+	transform: scale(.85) translateY(calc(-.5 * var(--cbx-rem, 1rem))) translateX(calc(.15 * var(--cbx-rem, 1rem)));
+	z-index: 3;
+	pointer-events: none;
+}
+
+/* The mandatory-field star, on the floated label */
+.view-customerform .required-field .form-floating > label:after {
 	content:'*';
+	padding-left:2px;
+	color:var(--cb-customerform-required-mark, #666);
 }
 
-.view-customerform .validation-tooltip {
-	display: block;
-	position: absolute;
-	top: calc(50% - 8px);
-	right: 8px;
-	width: 18px;
-	visibility: hidden;
-	background:#fff;
-	line-height: 1.25em;
-}
-
-.view-customerform .valid .validation-tooltip,
-.view-customerform .invalid .validation-tooltip {
-	visibility: visible;
-}
-
-.view-customerform .invalid .validation-tooltip:before {
-	font-family: "Font Awesome 5 Free";
-	font-weight:800;
-	content: "\f06a";
-	color: #d3343d;
-	font-size: 1.5em;
-}
-
-.view-customerform .valid .validation-tooltip:before {
-	font-family: "Font Awesome 5 Free";
-	font-weight:800;
-	content: "\f058";
-	color:#1abb1a;
-	font-size: 1.5em;
-	display:none;
-}
-
-.view-customerform .form-field input[type=radio] {
-	position:relative;
-	top:-2px;
-	margin-right:1px;
-}
-
-.view-customerform .customer-field-newsletter label {
+/* Group labels for the radio rows (newsletter / register) */
+.view-customerform .form-field .group-label {
+	display:block;
 	margin-top:4px;
+}
+
+/* ---------------------------------------------------------------------------
+   Validation (Bootstrap 5 .is-invalid + .invalid-feedback)
+
+   Bootstrap shows .invalid-feedback for a sibling .form-control/.form-select
+   carrying .is-invalid. The enhanced selects need two extras: the hidden
+   <select>'s .is-invalid must reach the .invalid-feedback that sits after the
+   injected .ts-wrapper and the label, and the visible .ts-control must show
+   the red border on the select's behalf.
+--------------------------------------------------------------------------- */
+
+.view-customerform select.is-invalid ~ .invalid-feedback {
+	display:block;
+}
+
+.view-customerform select.is-invalid + .ts-wrapper .ts-control {
+	border-color: var(--bs-form-invalid-border-color, #dc3545);
+}
+
+/* Radio rows have no .form-control to carry .is-invalid - the wrapper's
+   .invalid class shows their message instead */
+.view-customerform .customer-field.invalid .invalid-feedback {
+	display:block;
 }
 
 .view-checkout .order-address-buttons {
@@ -194,7 +172,7 @@
 	display:none;
 }
 
-.view-customerform .recurring-customer-login .form-control {
+.view-customerform .recurring-customer-login .form-floating {
 	margin-top:10px;
 	margin-bottom:10px;
 }
@@ -208,11 +186,6 @@
 .view-customerform .recurring-customer-login .change-password-box,
 .view-customerform .recurring-customer-login .recover-box {
 	display:none;
-}
-
-.view-customerform .recurring-customer-login .recover-box .input {
-	display:block;
-	margin:5px 0;
 }
 
 .view-customerform .recurring-customer-login .wrapper-show-login-box input {
@@ -229,15 +202,9 @@
 }
 
 .view-customerform .recurring-customer-login .feedback {
-	color: #d3343d;
-	margin:5px 0;
+	margin:10px 0;
 }
 
 .view-customerform .recurring-customer-login .feedback:empty {
 	display:none;
-}
-
-.cb-content.validation-tooltip .popover-body {
-	padding-top:5px;
-	padding-bottom:5px;
 }

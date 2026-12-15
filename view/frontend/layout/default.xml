@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+    The header's account menu (the links under the customer's name): "Approvals" and "Quotes" for customers who
+    decide or price for the store (customer attribute "ConfigBox permissions"). Nobody else gets anything.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="top.links">
+            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-header-approvals-link">
+                <arguments>
+                    <argument name="staff_page" xsi:type="string">approvals</argument>
+                    <argument name="path" xsi:type="string">configbox/index/index</argument>
+                    <argument name="sortOrder" xsi:type="number">109</argument>
+                </arguments>
+            </block>
+            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-header-quote-pricing-link">
+                <arguments>
+                    <argument name="staff_page" xsi:type="string">quote_pricing</argument>
+                    <argument name="path" xsi:type="string">configbox/index/index</argument>
+                    <argument name="sortOrder" xsi:type="number">108</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

@@ -131,3 +131,20 @@
 .view-cart a.fa:hover {
 	text-decoration:none;
 }
+
+/* On a touch screen the cart's small icons (change quantity, remove, details) get a 44px tap area -
+   padding the negative margin takes back, so the line does not move - and its buttons are 44px high. */
+@media (pointer: coarse) {
+	.view-cart .cart-summary .trigger-edit-quantity,
+	.view-cart .cart-summary .trigger-remove-position,
+	.view-cart .cart-summary .trigger-show-position-details {
+		padding: 14px;
+		margin: -14px -6px;
+	}
+	.view-cart .btn {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+}

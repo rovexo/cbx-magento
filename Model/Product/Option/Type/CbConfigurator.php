@@ -1,6 +1,6 @@
 <?php
 
-namespace Rovexo\Configbox\Model\Product\Option\Type;
+namespace Rovexo\Cbx\Model\Product\Option\Type;
 
 use Exception;
 use KenedoModel;
@@ -15,7 +15,7 @@ use Magento\Store\Model\ScopeInterface;
  * Class CbConfigurator
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -34,7 +34,7 @@ class CbConfigurator extends DefaultType
     public function __construct(
         Session $checkoutSession,
         ScopeConfigInterface $scopeConfig,
-        array $data = array()
+        array $data = []
     ) {
         $this->_scopeConfig = $scopeConfig;
         parent::__construct($checkoutSession, $scopeConfig, $data);
@@ -109,7 +109,7 @@ class CbConfigurator extends DefaultType
             if (!empty($missing)) {
                 $this->setData('is_valid', false);
 
-                $missingQuestions = array();
+                $missingQuestions = [];
                 foreach ($missing as $missingElement) {
                     $missingQuestions[] = \KText::_($missingElement['title']);
                 }
@@ -175,7 +175,19 @@ class CbConfigurator extends DefaultType
     }
 
     /**
-     * Return the configuration text for all kinds of pages
+     * The configuration text as HTML, for every page and mail that shows the option: cart, mini cart,
+     * checkout, customer and admin order views, and the order, invoice, shipment and credit memo
+     * e-mails.
+     *
+     * Magento's contract treats the formatted option value as HTML: its own text option returns
+     * escapeHtml() here, and the e-mail templates print it with nl2br() under @noEscape. The stored
+     * text is the customer's own answers, verbatim (a text question takes anything), so it is
+     * escaped here - at render time, which also covers quotes and orders stored before this.
+     * Before, a guest's answer like <a href=...> or <img onerror=...> reached the order confirmation
+     * and the store's copy as markup.
+     *
+     * A store's overrideGetFormattedOptionValue() answers HTML on its own responsibility and is not
+     * escaped: it must escape whatever customer input it prints.
      *
      * @param string $configInfoJson
      *
@@ -183,7 +195,7 @@ class CbConfigurator extends DefaultType
      */
     public function getFormattedOptionValue($configInfoJson)
     {
-        $configInfo = json_decode($configInfoJson, true);
+        $configInfo = json_decode((string) $configInfoJson, true);
 
         if (function_exists('overrideGetFormattedOptionValue')) {
             $response = overrideGetFormattedOptionValue($configInfo);
@@ -192,6 +204,21 @@ class CbConfigurator extends DefaultType
             }
         }
 
-        return $configInfo['formattedOptionValue'];
+        return htmlspecialchars($this->getPlainOptionValue($configInfoJson), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * The configuration text as plain text, unescaped - for consumers that are not HTML (GraphQL's
+     * cart item value). Never print it into a page or mail without escaping.
+     *
+     * @param string $configInfoJson
+     *
+     * @return string
+     */
+    public function getPlainOptionValue($configInfoJson)
+    {
+        $configInfo = json_decode((string) $configInfoJson, true);
+
+        return (is_array($configInfo) && isset($configInfo['formattedOptionValue'])) ? (string) $configInfo['formattedOptionValue'] : '';
     }
 }

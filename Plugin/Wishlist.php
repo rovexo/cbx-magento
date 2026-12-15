@@ -1,23 +1,20 @@
 <?php
 
-namespace Rovexo\Configbox\Plugin;
+namespace Rovexo\Cbx\Plugin;
 
-use ConfigboxConfiguration;
-use ConfigboxQuestion;
-use KenedoModel;
+use Exception;
 use Magento\Catalog\Model\Product;
-use Magento\Catalog\Model\Product\Option;
 use Magento\Catalog\Model\ProductFactory;
 use Magento\Framework\DataObject;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Wishlist\Model\Wishlist as MagentoWishlist;
-use Rovexo\Configbox\Model\Prepare;
+use Rovexo\Cbx\Model\BuyRequest\ConfigurationApplier;
 
 /**
  * Class Wishlist
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -28,35 +25,40 @@ class Wishlist
 
     protected $_productFactory;
 
-    protected $_prepare;
+    protected $_applier;
 
     /**
      * Wishlist constructor.
      *
      * @param StoreManagerInterface $storeManager   Store Manager object
      * @param ProductFactory        $productFactory Product factory object
-     * @param Prepare               $prepare        Prepare object
+     * @param ConfigurationApplier  $applier        ConfigurationApplier object
      */
     public function __construct(
         StoreManagerInterface $storeManager,
         ProductFactory $productFactory,
-        Prepare $prepare
+        ConfigurationApplier $applier
     ) {
         $this->_storeManager = $storeManager;
         $this->_productFactory = $productFactory;
-        $this->_prepare = $prepare;
+        $this->_applier = $applier;
     }
 
     /**
-    * Plugin before adding new item
-    *
-    * @param MagentoWishlist              $subject        Core Wishlist object
-    * @param Product                      $product        Product object
-    * @param DataObject|array|string|null $request        Request object
-    * @param bool                         $forciblySetQty Force qty or not
-    *
-    * @return mixed
-    */
+     * Put the ConfigBox configuration into the buy request before Magento reads it.
+     *
+     * Unlike the quote path this receives either a product or a bare id, so it reloads the
+     * product for the wishlist's store first.
+     *
+     * @param MagentoWishlist              $subject        Core Wishlist object
+     * @param Product|int                  $product        Product object or id
+     * @param DataObject|array|string|null $request        Request object
+     * @param bool                         $forciblySetQty Force qty or not
+     *
+     * @throws Exception
+     *
+     * @return array
+     */
     public function beforeAddNewItem(
         MagentoWishlist $subject,
         $product,
@@ -70,7 +72,7 @@ class Wishlist
                 $product->getWishlistStoreId() : $product->getStoreId();
         } else {
             $productId = (int) $product;
-            if ($request->getStoreId()) {
+            if ($request instanceof DataObject && $request->getStoreId()) {
                 $storeId = $request->getStoreId();
             } else {
                 $storeId = $this->_storeManager->getStore()->getId();
@@ -81,86 +83,10 @@ class Wishlist
             ->setStoreId($storeId)
             ->load($productId);
 
-        $options = $product->getOptions();
-        $requestData = $request->getData();
-
-        /**
-         * Array of Option objects
-         *
-         * @var Option[] $options
-         */
-        foreach ($options as $option) {
-            if ($option->getType() == 'configbox') {
-                $model = KenedoModel::getModel('ConfigboxModelCartposition');
-                $positionId = $model->getId();
-
-                if (!$positionId) {
-                    $cartModel = KenedoModel::getModel('ConfigboxModelCart');
-                    $cartId = $cartModel->getSessionCartId();
-                    if (!$cartId) {
-                        $cartId = $cartModel->createCart();
-                    }
-
-                    $cbProductId = $this->_prepare->getCbProductId($productId);
-                    $positionId = $model->createPosition($cartId, $cbProductId);
-                }
-
-                $configuration = ConfigboxConfiguration::getInstance($positionId);
-
-                // Now store selections in DB
-                $configuration->storeSelectionsInDb();
-
-                $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
-                $positionModel->setId($positionId, false);
-                $positionDetails = $positionModel->getPositionDetails();
-
-                // Prepare the SKU
-                $skus = array();
-                $configurationSelections = $configuration->getSelections();
-                foreach ($configurationSelections as $questionId => $selection) {
-                    if (ConfigboxQuestion::questionExists($questionId) == false) {
-                        continue;
-                    }
-
-                    $question = ConfigboxQuestion::getQuestion($questionId);
-
-                    if (!empty($question->answers)
-                        && $question->answers[$selection]->sku
-                    ) {
-                        $skus[] = $question->answers[$selection]->sku;
-                    }
-                }
-
-                // Prepare the formatted option value
-                $texts = array();
-                $configurationSelections = $configuration->getSelections();
-                foreach ($configurationSelections as $questionId => $selection) {
-                    $question = ConfigboxQuestion::getQuestion($questionId);
-                    $texts[] = $question->title . ': ' .
-                        $question->getOutputValue($selection);
-                }
-
-                $formattedOptionValue = implode(', ', $texts);
-
-                $configInfo = array(
-                    'position_id' => $positionId,
-                    'mage_prod_id' => $product->getId(),
-                    'prod_id' => $configuration->getProductId(),
-                    'selections' => $configuration->getSelections(),
-                    'totalNet' => $positionDetails->totalUnreducedNet,
-                    'totalGross' => $positionDetails->totalUnreducedGross,
-                    'skus' => $skus,
-                    'formattedOptionValue' => $formattedOptionValue,
-                );
-
-                $requestData['options'][$option->getId()] = json_encode($configInfo);
-
-                $request->setData($requestData);
-
-                $model->editPosition($positionId, array('finished'=>1));
-            }
+        if ($request instanceof DataObject) {
+            $this->_applier->apply($product, $request);
         }
 
-        return array($product, $request, $forciblySetQty);
+        return [$product, $request, $forciblySetQty];
     }
 }

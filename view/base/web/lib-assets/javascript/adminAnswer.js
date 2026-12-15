@@ -18,7 +18,7 @@ define(['cbj'], function(cbj) {
 
 				cbrequire(['configbox/server'], function(server) {
 
-					var target = view.find('.option-fields-target');
+					var target = view.find('.cb-optassign-fields-target');
 					var data = {
 						id: optionId,
 					};

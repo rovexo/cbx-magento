@@ -1,19 +1,21 @@
 <?php
 
-namespace Rovexo\Configbox\Model;
+namespace Rovexo\Cbx\Model;
 
 use Exception;
 use KenedoModel;
+use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Registry;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Tax\Model\Calculation;
+use Rovexo\Cbx\Setup\Patch\Data\AddConfigboxProductIdAttribute;
 
 /**
  * Class Prepare
  *
  * @category Rovexo
- * @package  Rovexo/Configbox
+ * @package  Rovexo/Cbx
  * @author   Rovexo SIA <office@rovexo.com>
  * @license  https://www.configbox.at/eula ConfigBox License
  * @link     https://www.configbox.at
@@ -23,49 +25,68 @@ class Prepare
     protected $_registry;
     protected $_taxCalculation;
     protected $_storeManager;
-    protected $_productMapperResource;
-    protected $_productMapperFactory;
+    protected $_productRepository;
+
+    /**
+     * Memoized per request — the configurator, the price observer and the option block all ask
+     * for the same product's mapping while rendering one page.
+     *
+     * @var array<int,int|null>
+     */
+    private $cbProductIds = [];
 
     /**
      * Prepare constructor.
      *
-     * @param Registry                    $registry              Registry object
-     * @param Calculation                 $taxCalculation        Calculation object
-     * @param StoreManagerInterface       $storeManager          StoreManager object
-     * @param ProductMapperFactory        $productMapperFactory  Product Mapper
-     * @param ResourceModel\ProductMapper $productMapperResource Product Mapper
+     * @param Registry                  $registry          Registry object
+     * @param Calculation               $taxCalculation    Calculation object
+     * @param StoreManagerInterface     $storeManager      StoreManager object
+     * @param ProductRepositoryInterface $productRepository Product repository
      */
     public function __construct(
         Registry $registry,
         Calculation $taxCalculation,
         StoreManagerInterface $storeManager,
-        ProductMapperFactory $productMapperFactory,
-        ResourceModel\ProductMapper $productMapperResource
+        ProductRepositoryInterface $productRepository
     ) {
         $this->_registry = $registry;
         $this->_taxCalculation = $taxCalculation;
         $this->_storeManager = $storeManager;
-        $this->_productMapperFactory = $productMapperFactory;
-        $this->_productMapperResource = $productMapperResource;
+        $this->_productRepository = $productRepository;
     }
 
     /**
-     * Get CB Product ID
+     * The ConfigBox product a Magento product is mapped to, or null.
+     *
+     * Reads the `configbox_product_id` product attribute. It used to be a row in the private
+     * `configbox_magento_xref_mprod_cbprod` table, which nothing outside the admin could write
+     * and nothing cleaned up on delete — see finding 7 in
+     * docs/architecture/product-integration-review.md.
      *
      * @param int $magentoProductId Magento product ID
      *
      * @return int|null
-     * @throws Exception
      */
     public function getCbProductId($magentoProductId)
     {
-        $productMapper = $this->_productMapperFactory->create();
-        $this->_productMapperResource->load(
-            $productMapper,
-            $magentoProductId,
-            'magento_product_id'
-        );
-        return $productMapper->getId() ? $productMapper->getCbProductId() : null;
+        $magentoProductId = (int) $magentoProductId;
+
+        if (!$magentoProductId) {
+            return null;
+        }
+
+        if (!array_key_exists($magentoProductId, $this->cbProductIds)) {
+            try {
+                $product = $this->_productRepository->getById($magentoProductId);
+                $value = $product->getData(AddConfigboxProductIdAttribute::ATTRIBUTE_CODE);
+            } catch (NoSuchEntityException $e) {
+                $value = null;
+            }
+
+            $this->cbProductIds[$magentoProductId] = $value ? (int) $value : null;
+        }
+
+        return $this->cbProductIds[$magentoProductId];
     }
 
     /**
@@ -95,9 +116,9 @@ class Prepare
     {
         $model = KenedoModel::getModel('ConfigboxModelAdminProducts');
         return $model->getRecords(
-            array(),
-            array(),
-            array(array('propertyName' => 'title', 'direction', 'ASC'))
+            [],
+            [],
+            [['propertyName' => 'title', 'direction', 'ASC']]
         );
     }
 }

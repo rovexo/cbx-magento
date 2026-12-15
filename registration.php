@@ -4,6 +4,6 @@ use Magento\Framework\Component\ComponentRegistrar;
 
 ComponentRegistrar::register(
     ComponentRegistrar::MODULE,
-    'Rovexo_Configbox',
+    'Rovexo_Cbx',
     __DIR__
 );
