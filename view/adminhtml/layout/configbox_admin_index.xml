@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd" layout="admin-1column">
+    <body>
+        <!--
+            Pin ConfigBox's colour scheme on the Magento admin BODY.
+
+            ConfigBox's admin CSS hangs its cb colour tokens off the standard data-bs-theme attribute.
+            KenedoView::getViewAttributes() stamps the resolved scheme (KenedoPlatformMagento2::
+            getAdminColorScheme() returns 'light', the Magento backend being light-only), but it can
+            only stamp ConfigBox's own .cb-content wrapper. The page background is painted on an
+            ANCESTOR of that: ".configbox-admin-index .page-wrapper" in
+            assets/css/hosts/magento2-admin.css, where .configbox-admin-index is Magento's own
+            route-derived body class, which ConfigBox cannot reach. Left unstamped, the
+            "prefers-color-scheme: dark" block in admin-theme.css matched the body and painted the
+            page background near-black behind light panels whenever the VIEWER's OS was in dark mode.
+
+            Scoped to this handle, so only the ConfigBox admin page is affected. If the Magento backend
+            ever gains a dark mode, this and getAdminColorScheme() change together.
+        -->
+        <attribute name="data-bs-theme" value="light"/>
+
+        <referenceContainer name="content">
+            <block class="Rovexo\Cbx\Block\Adminhtml\Configbox" name="configboxadmin" />
+        </referenceContainer>
+
+        <referenceBlock name="before.body.end">
+            <block name="configbox.assets" as="configbox-assets" template="Rovexo_Cbx::assets.phtml" />
+        </referenceBlock>
+
+    </body>
+</page>

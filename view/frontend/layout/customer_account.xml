@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+    The customer account's navigation: "Account security" - ConfigBox's page for the authenticator app,
+    backup codes and passkeys. The block hides itself while account security is not available. And "Approvals" / "Quotes" for customers
+    with that permission (Block\Account\StaffPageLink).
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="customer_account_navigation">
+            <block class="Rovexo\Cbx\Block\Account\SecurityLink" name="rovexo-cbx-account-security-link">
+                <arguments>
+                    <argument name="label" xsi:type="string" translate="true">Account security</argument>
+                    <argument name="path" xsi:type="string">configbox/index/index</argument>
+                    <argument name="sortOrder" xsi:type="number">125</argument>
+                </arguments>
+            </block>
+            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-account-approvals-link">
+                <arguments>
+                    <argument name="staff_page" xsi:type="string">approvals</argument>
+                    <argument name="path" xsi:type="string">configbox/index/index</argument>
+                    <argument name="sortOrder" xsi:type="number">124</argument>
+                </arguments>
+            </block>
+            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-account-quote-pricing-link">
+                <arguments>
+                    <argument name="staff_page" xsi:type="string">quote_pricing</argument>
+                    <argument name="path" xsi:type="string">configbox/index/index</argument>
+                    <argument name="sortOrder" xsi:type="number">123</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

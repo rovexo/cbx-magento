@@ -1,0 +1,166 @@
+<?php
+/** @noinspection DuplicatedCode */
+
+namespace Rovexo\Cbx\Controller\Index;
+
+use Exception;
+use KenedoController;
+use KenedoObserver;
+use KenedoPlatform;
+use KRequest;
+use Magento\Framework\App\Action\Action;
+use Magento\Framework\App\ResponseInterface;
+use Magento\Framework\Controller\ResultInterface;
+
+/**
+ * Class Index
+ *
+ * @category Rovexo
+ * @package  Rovexo/Cbx
+ * @author   Rovexo SIA <office@rovexo.com>
+ * @license  https://www.configbox.at/eula ConfigBox License
+ * @link     https://www.configbox.at
+ */
+class Index extends Action
+{
+    /**
+     * Gives a cold visitor a form_key cookie holding the session's form key.
+     *
+     * Every ConfigBox form on Magento posts the form key in its action address (getRoute()). On a
+     * visitor's first page Magento has no form_key cookie yet; its page-cache JS
+     * (Magento_PageCache/js/form-key-provider) then INVENTS one, and on the next request core's
+     * RegisterFormKeyFromCookie makes that invented key the session's. The key printed into the form
+     * on the first view was stale before the form was sent, so a guest's first POST - the invitation
+     * page opened from a mail, "Become a sales partner", "Request a company account" - bounced to the
+     * home page with "Invalid form key". With the cookie set to the session's key here, the JS adopts
+     * it and the keys agree. Magento's form-key check stays on for every request. Cookie settings as
+     * core's own RegisterFormKeyFromCookie writes them.
+     */
+    private function shareFormKeyWithCookie(): void
+    {
+        $om = \Magento\Framework\App\ObjectManager::getInstance();
+        /** @var \Magento\Framework\App\PageCache\FormKey $cookieFormKey */
+        $cookieFormKey = $om->get(\Magento\Framework\App\PageCache\FormKey::class);
+        if ($cookieFormKey->get()) {
+            return;
+        }
+        /** @var \Magento\Framework\Session\Config\ConfigInterface $sessionConfig */
+        $sessionConfig = $om->get(\Magento\Framework\Session\Config\ConfigInterface::class);
+        $metadata = $om->get(\Magento\Framework\Stdlib\Cookie\CookieMetadataFactory::class)->createPublicCookieMetadata();
+        $metadata->setDomain($sessionConfig->getCookieDomain());
+        $metadata->setPath($sessionConfig->getCookiePath());
+        $metadata->setSecure($sessionConfig->getCookieSecure());
+        $metadata->setSameSite('Lax');
+        $lifetime = $sessionConfig->getCookieLifetime();
+        if ($lifetime !== 0) {
+            $metadata->setDuration($lifetime);
+        }
+        $cookieFormKey->set($om->get(\Magento\Framework\Data\Form\FormKey::class)->getFormKey(), $metadata);
+    }
+
+    /**
+     * The main execute() method
+     *
+     * @return ResponseInterface|ResultInterface|void
+     */
+    public function execute()
+    {
+        // Set all GET/POST parameters again - ungodly stuff, but hey!
+        $params = $this->getRequest()->getParams();
+        foreach ($params as $key => $value) {
+            KRequest::setVar($key, $value);
+        }
+
+        // ConfigBox's own order id, not one of Magento's: what the page around the view is made of would look
+        // it up there (PayPal_Braintree's StoreConfigResolver, through the mini cart) and the page would end
+        // in a 500. getParams() merges the path, the query string and the post, so it has to leave all three;
+        // ConfigBox has its copy in KRequest by now.
+        if (isset($params['order_id'])) {
+            $request = $this->getRequest();
+            $request->setParam('order_id', null);
+            $request->getQuery()->offsetUnset('order_id');
+            $request->getPost()->offsetUnset('order_id');
+        }
+
+        // No default controller. This was 'admindashboard' whenever `controller` was empty - also when a
+        // `view` was asked for, so every storefront page addressed by view (the invitation page, the
+        // partner area) ran the back-office dashboard and died on its authorisation check with a 500.
+        // A request naming neither has nothing to show and gets an empty page.
+
+        $outputMode = KenedoPlatform::p()->getOutputMode();
+
+        if ($outputMode == 'view_only' || $outputMode == 'in_html_doc') {
+            KenedoPlatform::p()->echoOutput($this->getOutput());
+        } else {
+            // A ConfigBox page inside the store's own page: header, navigation, footer, the theme.
+            // The view runs FIRST - a task that redirects leaves before any layout is built, and the
+            // stylesheets and scripts it registers are known when configbox.assets renders them.
+            // layout/configbox_index_index.xml holds the block; it is not cacheable, which keeps the
+            // whole page out of the full page cache (a one-time token page, a signed-in area).
+            $output = $this->getOutput();
+            $this->shareFormKeyWithCookie();
+            $this->_view->loadLayout();
+            $block = $this->_view->getLayout()->getBlock('configbox.view');
+            if ($block) {
+                $block->setText($output);
+            }
+            $title = trim((string) KenedoPlatform::p()->getDocumentTitle());
+            if ($title !== '') {
+                $this->_view->getPage()->getConfig()->getTitle()->set($title);
+            }
+            $this->_view->renderLayout();
+        }
+    }
+
+    /**
+     * Get output from CB library
+     *
+     * @return false|string
+     * @throws Exception
+     */
+    protected function getOutput()
+    {
+        // Figure out which task of which controller to execute from request
+        $component = KRequest::getKeyword('option', 'com_configbox');
+        $controllerName = KRequest::getKeyword('controller', '');
+        $viewName = KRequest::getKeyword('view', '');
+        $task = KRequest::getKeyword('task', 'display');
+
+        $output = "";
+
+        if ($controllerName || $viewName) {
+            $className = KenedoController::getControllerClass(
+                $component,
+                $controllerName,
+                $viewName
+            );
+            $controller = KenedoController::getController($className);
+
+            // Start a new output buffer
+            ob_start();
+
+            // Execute the task
+            $controller->execute($task);
+
+            // Get the output so far in a variable
+            $output = ob_get_clean();
+
+            // Redirect if a task handler has set a redirectUrl
+            if ($controller->redirectUrl) {
+                $controller->redirect();
+            } else {
+                // Send output through observers
+                KenedoObserver::triggerEvent('onBeforeRender', [&$output]);
+
+                // Render the output
+                $output = KenedoPlatform::p()->getRenderedOutput($output);
+
+                // Restore error handler to give the platform a normal environment
+                KenedoPlatform::p()->restoreErrorHandler();
+                KenedoPlatform::p()->restoreExceptionHandler();
+            }
+        }
+
+        return $output;
+    }
+}

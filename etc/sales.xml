@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Sales:etc/sales.xsd">
+    <section name="quote">
+        <group name="totals">
+            <!-- After Magento's own discount (300), which sets every item's discount to 0 first, and before
+                 tax (450), which is charged on what is left. -->
+            <item name="configbox_group_discount" instance="Rovexo\Cbx\Model\Quote\GroupDiscount" sort_order="310"/>
+        </group>
+    </section>
+</config>

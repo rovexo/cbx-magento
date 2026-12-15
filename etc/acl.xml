@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Rovexo_Cbx::configbox" title="Configbox" sortOrder="25">
+                    <resource id="Rovexo_Cbx::administration" title="Administration" sortOrder="10">
+                    </resource>
+                    <!-- The host's marker for a regional sales manager: a role with this resource sees the
+                         Commerce screens narrowed to the sales partners of the manager record linked to the
+                         admin user, and nothing else (KenedoPlatformMagento2::getBackOfficeAccessLevel(),
+                         cbx docs/technical/com_configbox_regional_manager_scope.md). Give the role
+                         Administration as well, so it can open ConfigBox at all. -->
+                    <resource id="Rovexo_Cbx::regional_manager_only" title="Regional sales manager only" sortOrder="20">
+                    </resource>
+                    <!-- "Edit ConfigBox settings": the Settings screens, the lists kept inside them, the licence
+                         and first setup, and switching Commerce on and off (cbx docs/technical/
+                         com_configbox_backoffice_permissions.md). Without it those answer 403 and leave the menu.
+                         A role with all resources always passes; a regional manager never does. -->
+                    <resource id="Rovexo_Cbx::settings" title="Edit ConfigBox settings" sortOrder="30">
+                    </resource>
+                    <!-- "Decide approvals": the store's approvals (account requests, AI agent requests, agent
+                         orders held for the store, quotes waiting for prices) in the back office
+                         (ConfigboxApprovals::mayDecideStore(), cbx docs/technical/com_configbox_approvals.md).
+                         Storefront customers get it through the customer attribute "ConfigBox permissions". -->
+                    <resource id="Rovexo_Cbx::approvals" title="Decide approvals" sortOrder="40">
+                    </resource>
+                    <!-- "Price quotes": fills in the prices of requested quotes where prices are given by hand
+                         (ConfigboxQuotePricing, cbx docs/technical/com_configbox_quote_pricing.md). Storefront
+                         customers get it through the customer attribute "ConfigBox permissions". -->
+                    <resource id="Rovexo_Cbx::price_quotes" title="Price quotes" sortOrder="50">
+                    </resource>
+                    <!-- "See all recommendations": every recommendation from the conversations with the AI
+                         assistant (ConfigboxRecommendationWorkflow::isAdmin(), cbx docs/technical/
+                         com_configbox_recommendation_workflow.md). Granted to no role by the module: the people
+                         named in the settings see theirs without it, a role with all resources sees them all. -->
+                    <resource id="Rovexo_Cbx::recommendations" title="See all recommendations" sortOrder="60">
+                    </resource>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>

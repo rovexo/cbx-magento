@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        Sits between the standard router (20) and the CMS one (60). It does not need to preempt
+        standard - no registered frontName claims `cbx-api` or `.well-known`, so standard declines
+        these paths anyway - but running before CMS keeps them out of that router's per-request
+        page lookup.
+    -->
+    <type name="Magento\Framework\App\RouterList">
+        <arguments>
+            <argument name="routerList" xsi:type="array">
+                <item name="configbox_api" xsi:type="array">
+                    <item name="class" xsi:type="string">Rovexo\Cbx\Controller\Router</item>
+                    <item name="disable" xsi:type="boolean">false</item>
+                    <item name="sortOrder" xsi:type="string">40</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- The mini cart prints option values as text: give it the configuration text unescaped. -->
+    <type name="Magento\Checkout\CustomerData\DefaultItem">
+        <plugin name="rovexo_cbx_minicart_option_text" type="Rovexo\Cbx\Plugin\CustomerData\MinicartOptionText"/>
+    </type>
+    <!--
+        Prices on request: a customer whose ConfigBox prices are given in a quote (or whose group may not
+        see prices) sees no figure for a ConfigBox product. Model\PricesOnRequest is the one gate.
+    -->
+    <type name="Magento\Framework\Pricing\Render">
+        <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\Pricing\PricesOnRequestRender"/>
+    </type>
+    <type name="Magento\Catalog\Block\Product\View">
+        <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\Catalog\PricesOnRequestJsonConfig"/>
+    </type>
+    <type name="Magento\Checkout\CustomerData\Cart">
+        <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\CustomerData\PricesOnRequestMinicart"/>
+    </type>
+    <!--
+        The store's "Sign-in page" setting (login_page = configbox): Magento's links to a login and its
+        login page itself lead to ConfigBox's sign-in page. Model\LoginPage is the one gate.
+    -->
+    <type name="Magento\Customer\Model\Url">
+        <plugin name="rovexo_cbx_login_page" type="Rovexo\Cbx\Plugin\Customer\LoginPageUrl"/>
+    </type>
+    <type name="Magento\Customer\Controller\Account\Login">
+        <plugin name="rovexo_cbx_login_page" type="Rovexo\Cbx\Plugin\Customer\LoginPageRedirect"/>
+    </type>
+    <!-- ...and the checkout's ways to sign in: the address its scripts go to instead of Magento's forms. -->
+    <type name="Magento\Customer\Block\Account\AuthenticationPopup">
+        <plugin name="rovexo_cbx_login_page" type="Rovexo\Cbx\Plugin\Customer\LoginPagePopup"/>
+    </type>
+    <type name="Magento\Checkout\Block\Onepage\Link">
+        <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Checkout\OrderBlockerStorefront"/>
+        <plugin name="rovexo_cbx_punchout" type="Rovexo\Cbx\Plugin\Checkout\PunchoutCartExit" sortOrder="20"/>
+    </type>
+    <type name="Magento\Multishipping\Block\Checkout\Link">
+        <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Checkout\OrderBlockerStorefront"/>
+        <plugin name="rovexo_cbx_punchout" type="Rovexo\Cbx\Plugin\Checkout\PunchoutCartExit" sortOrder="20"/>
+    </type>
+    <type name="Magento\Checkout\Controller\Index\Index">
+        <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Checkout\OrderBlockerStorefront"/>
+        <plugin name="rovexo_cbx_punchout" type="Rovexo\Cbx\Plugin\Checkout\PunchoutCartExit" sortOrder="20"/>
+    </type>
+    <type name="Magento\Checkout\Model\CompositeConfigProvider">
+        <arguments>
+            <argument name="configProviders" xsi:type="array">
+                <item name="rovexo_cbx_sign_in" xsi:type="object">Rovexo\Cbx\Model\Checkout\SignInConfigProvider</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

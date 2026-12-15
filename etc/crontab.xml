@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+    ConfigBox's recurring jobs ride on Magento's own cron (bin/magento cron:run, which a Magento store
+    runs every minute anyway), so a Magento store needs no ConfigBox lines in the server's crontab.
+    Every minute is only the tick: ConfigboxScheduledJobsHelper::runDue() runs a job only when it is
+    needed on this store and its interval has passed. See Cron/RunDueJobs.php.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <job name="rovexo_cbx_run_due_jobs" instance="Rovexo\Cbx\Cron\RunDueJobs" method="execute">
+            <schedule>* * * * *</schedule>
+        </job>
+    </group>
+</config>

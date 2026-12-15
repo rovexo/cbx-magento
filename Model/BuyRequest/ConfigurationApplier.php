@@ -1,0 +1,484 @@
+<?php
+
+namespace Rovexo\Cbx\Model\BuyRequest;
+
+use ConfigboxConfiguration;
+use ConfigboxQuestion;
+use ConfigboxUserHelper;
+use Exception;
+use KenedoModel;
+use Magento\Catalog\Model\Product;
+use Magento\Framework\DataObject;
+use Magento\Framework\Exception\LocalizedException;
+use Rovexo\Cbx\Model\Prepare;
+
+/**
+ * Puts the customer's ConfigBox configuration into a Magento buy request.
+ *
+ * The storefront submits a placeholder value for the `configbox` option (see the option's
+ * template) — the real value is assembled here, from the ConfigBox cart position the
+ * configurator was bound to, and written into the request just before Magento turns it into a
+ * quote or wishlist item.
+ *
+ * This used to exist twice, near-identically, in Plugin\Quote and Plugin\Wishlist. Both now
+ * delegate here, so the two paths cannot drift apart.
+ *
+ * @category Rovexo
+ * @package  Rovexo/Cbx
+ * @author   Rovexo SIA <office@rovexo.com>
+ * @license  https://www.configbox.at/eula ConfigBox License
+ * @link     https://www.configbox.at
+ */
+class ConfigurationApplier
+{
+    /**
+     * Magento option type this applies to
+     */
+    const OPTION_TYPE = 'configbox';
+
+    /**
+     * @var Prepare
+     */
+    protected $_prepare;
+
+    /**
+     * ConfigurationApplier constructor.
+     *
+     * @param Prepare $prepare Prepare object
+     */
+    /**
+     * @var int How many withoutApplying() calls are running (they may nest)
+     */
+    protected $_suspended = 0;
+
+    public function __construct(Prepare $prepare)
+    {
+        $this->_prepare = $prepare;
+    }
+
+    /**
+     * Run $callback with apply() switched off: for code that puts a configuration it already has into
+     * the cart (an order made from a frozen ConfigBox quote, AgentOrderPlacer). apply() would replace it
+     * with whatever the visitor's ConfigBox session holds, priced from today's product.
+     *
+     * A switch on this shared instance and never a request key: a buy request is stored with the item
+     * and replayed on reorder, so a key in it would switch apply() off there too.
+     *
+     * @param callable $callback
+     *
+     * @return mixed What $callback returns
+     */
+    public function withoutApplying(callable $callback)
+    {
+        $this->_suspended++;
+
+        try {
+            return $callback();
+        } finally {
+            $this->_suspended--;
+        }
+    }
+
+    /**
+     * Write the current ConfigBox configuration into the buy request, for every ConfigBox
+     * option the product carries.
+     *
+     * @param Product    $product Product being added
+     * @param DataObject $request Buy request, modified in place
+     *
+     * @throws Exception
+     *
+     * @return void
+     */
+    public function apply(Product $product, DataObject $request)
+    {
+        if ($this->_suspended > 0) {
+            return;
+        }
+
+        $options = $product->getOptions();
+
+        if (!$options) {
+            return;
+        }
+
+        foreach ($options as $option) {
+            if ($option->getType() !== self::OPTION_TYPE) {
+                continue;
+            }
+
+            // The sign-in gate, at the last way in. A store that configures for signed-in
+            // customers only (setting configurator_requires_login) never shows a guest the
+            // configurator, but a buy request is a POST anyone can send; this is where it
+            // stops. A LocalizedException is what the cart controller turns into a message on
+            // the page, instead of the generic "we can't add this item".
+            if (\ConfigboxPermissionHelper::canUseConfigurator() == false) {
+                throw new LocalizedException(__('Please sign in to order a configured product.'));
+            }
+
+            $requestData = $request->getData();
+            $optionId = $option->getId();
+            $submitted = isset($requestData['options'][$optionId]) ? $requestData['options'][$optionId] : null;
+
+            $positionId = $this->_resolvePositionId($product, $submitted);
+            $configuration = ConfigboxConfiguration::getInstance($positionId);
+            $configuration->storeSelectionsInDb();
+
+            $requestData['options'][$optionId] = json_encode(
+                $this->_buildConfigInfo($product, $positionId, $configuration)
+            );
+
+            // A question can be the quantity ordered (drives_cart_quantity): the number entered in the
+            // configurator is the cart's quantity, whatever the product page's quantity field says.
+            $quantity = $this->getDrivenQuantity((int) $configuration->getProductId(), $positionId);
+            if ($quantity !== null) {
+                $requestData['qty'] = $quantity;
+            }
+
+            $request->setData($requestData);
+
+            KenedoModel::getModel('ConfigboxModelCartposition')->editPosition($positionId, ['finished' => 1]);
+        }
+    }
+
+    /**
+     * Find the ConfigBox cart position this add-to-cart is about.
+     *
+     * Normally that is the position the configurator bound itself to earlier in the session —
+     * both a plain add-to-cart and Magento's "Edit" round-trip arrive here with it set, and
+     * using it is what makes an edit update the customer's configuration rather than start a
+     * new one.
+     *
+     * When there is NO session position, the request is a REPLAY of a stored buy request:
+     * a reorder, an admin reorder, or a wishlist item added in an earlier session. Those carry
+     * the customer's configuration in the submitted option value, and it used to be thrown
+     * away — a fresh, DEFAULT position was created and its configuration silently substituted
+     * for the one the customer actually ordered, at a different price. So replay it onto a new
+     * position instead: new, because the original belongs to a completed order and must not be
+     * mutated.
+     *
+     * @param Product     $product   Product being added
+     * @param string|null $submitted Option value carried by the buy request, if any
+     *
+     * @throws Exception
+     *
+     * @return int ConfigBox cart position id
+     */
+    protected function _resolvePositionId(Product $product, $submitted)
+    {
+        $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
+        $sessionPositionId = $positionModel->getId();
+
+        $submittedConfig = $this->_decodeSubmitted($submitted);
+        $selections = !empty($submittedConfig['selections']) ? $submittedConfig['selections'] : [];
+        $submittedPositionId = isset($submittedConfig['position_id']) ? $submittedConfig['position_id'] : null;
+
+        // A replay is a buy request that carries a real configuration belonging to a DIFFERENT
+        // position than the one the configurator is currently bound to. Magento's "Edit"
+        // round-trip carries the SAME position — the customer just reconfigured it — so it is
+        // not a replay and must keep using the session position.
+        $isReplay = $selections && $submittedPositionId != $sessionPositionId;
+
+        if (!$isReplay && $sessionPositionId) {
+            return $sessionPositionId;
+        }
+
+        return $this->createPositionWith(
+            $this->_ensureCartId(),
+            $this->_prepare->getCbProductId($product->getId()),
+            $isReplay ? $selections : []
+        );
+    }
+
+    /**
+     * A new position of a ConfigBox cart with these selections; questions that are gone are left out.
+     *
+     * @param int   $cbCartId    ConfigBox cart id
+     * @param int   $cbProductId ConfigBox product id
+     * @param array $selections  Question id => selection, as a stored configuration carries them
+     *
+     * @throws Exception
+     *
+     * @return int ConfigBox cart position id
+     */
+    public function createPositionWith($cbCartId, $cbProductId, array $selections)
+    {
+        $positionId = (int) KenedoModel::getModel('ConfigboxModelCartposition')->createPosition($cbCartId, $cbProductId);
+
+        if ($selections) {
+            $configuration = ConfigboxConfiguration::getInstance($positionId);
+            foreach ($selections as $questionId => $selection) {
+                if (ConfigboxQuestion::questionExists($questionId) == false) {
+                    continue;
+                }
+                $configuration->setSelection($questionId, $selection);
+            }
+            $configuration->storeSelectionsInDb();
+        }
+
+        return $positionId;
+    }
+
+    /**
+     * The ConfigBox cart to add a position to, creating one — and the user it belongs to — if
+     * this session has none yet.
+     *
+     * `#__configbox_carts.user_id` is a foreign key onto `#__configbox_users`, so a cart cannot
+     * be created before a ConfigBox user exists. On the storefront one always does by this
+     * point: opening the configurator runs ensureProperCartEnvironment(), which makes a
+     * temporary user. A REPLAYED buy request has been through no such page — a customer
+     * clicking Reorder in their account goes straight to Magento's add-to-cart — so it used to
+     * reach createCart() with the session user still 0 and die on the constraint:
+     *
+     *     mysqli_sql_exception 1452: Cannot add or update a child row: a foreign key constraint
+     *     fails (`configbox_carts`, CONSTRAINT `configbox_carts_ibfk_1` FOREIGN KEY (`user_id`)
+     *     REFERENCES `configbox_users` (`id`))
+     *
+     * The customer saw an empty cart and no error at all. Creating the temporary user first is
+     * what every other entry point in the library does before it creates a cart — see
+     * ConfigboxModelConfiguratorpage::ensureProperCartEnvironment() and the cart controller.
+     *
+     * @throws Exception
+     *
+     * @return int ConfigBox cart id
+     */
+    protected function _ensureCartId()
+    {
+        if (!ConfigboxUserHelper::getUserId()) {
+            ConfigboxUserHelper::setUserId(ConfigboxUserHelper::createNewUser());
+        }
+
+        $cartModel = KenedoModel::getModel('ConfigboxModelCart');
+        $cartId = $cartModel->getSessionCartId();
+
+        if (!$cartId) {
+            $cartId = $cartModel->createCart();
+            // Remember it, or the next add-to-cart in this session creates yet another cart and
+            // the one just made is orphaned.
+            $cartModel->setSessionCartId($cartId);
+        }
+
+        return $cartId;
+    }
+
+    /**
+     * Decode a submitted option value, if it holds a real stored configuration.
+     *
+     * The storefront submits a placeholder string for this option, so anything that is not a
+     * JSON object carrying a `selections` map is ignored — only a value that came out of a
+     * previously stored configuration is ever replayed.
+     *
+     * @param string|null $submitted Option value carried by the buy request
+     *
+     * @return array Decoded configuration, empty when there is nothing to replay
+     */
+    protected function _decodeSubmitted($submitted)
+    {
+        if (!is_string($submitted) || $submitted === '') {
+            return [];
+        }
+
+        $decoded = json_decode($submitted, true);
+
+        if (!is_array($decoded) || empty($decoded['selections']) || !is_array($decoded['selections'])) {
+            return [];
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * The quantity a question of this configuration states, or null when the cart's own quantity counts.
+     *
+     * @param int $cbProductId ConfigBox product id
+     * @param int $positionId  ConfigBox cart position id
+     *
+     * @return int|null
+     */
+    public function getDrivenQuantity($cbProductId, $positionId)
+    {
+        // Whether the question applies is asked of the position the component is on.
+        \ConfigboxConfiguratorApiHelper::bindPosition($positionId);
+        $question = ConfigboxQuestion::getCartQuantityQuestion($cbProductId);
+
+        if (!$question) {
+            return null;
+        }
+
+        return $question->getCartQuantity(ConfigboxConfiguration::getInstance($positionId)->getSelection($question->id));
+    }
+
+    /**
+     * The quantity of a cart line was changed in Magento's cart: where a question is the quantity, the
+     * change goes through that question, so rules and prices follow (a price table by quantity), as in
+     * ConfigBox's own cart (controllers/cart.php, storeQuantity).
+     *
+     * @param Product $product    The line's product
+     * @param string  $optionJson The line's stored option value
+     * @param int     $quantity   The new quantity
+     *
+     * @return string|null The new option value, null when the line stays as it is
+     *
+     * @throws LocalizedException when the configuration does not take this quantity
+     */
+    public function applyCartQuantity(Product $product, $optionJson, $quantity)
+    {
+        $info = $this->_decodeSubmitted($optionJson);
+
+        // A line of a frozen ConfigBox quote (AgentOrderPlacer) has no position and keeps its price.
+        if ($this->_suspended > 0 || empty($info['position_id']) || empty($info['prod_id'])) {
+            return null;
+        }
+
+        $positionId = (int) $info['position_id'];
+        $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
+        $previousId = (int) $positionModel->getId();
+
+        try {
+            if (!\ConfigboxConfiguratorApiHelper::bindPosition($positionId)) {
+                return null;
+            }
+
+            $question = ConfigboxQuestion::getCartQuantityQuestion((int) $info['prod_id']);
+
+            if (!$question) {
+                return null;
+            }
+
+            // What the LINE holds decides, not the position: Magento sets the unchanged quantity again
+            // while it handles a cart, also while "Edit" has just entered another one in the position.
+            $stored = isset($info['selections'][$question->id]) ? $info['selections'][$question->id] : null;
+
+            if ($question->getCartQuantity($stored) === $quantity) {
+                return null;
+            }
+
+            // Answers of an "Edit" that was never saved are not part of the line.
+            $configuration = ConfigboxConfiguration::getInstance($positionId);
+            foreach ($info['selections'] as $questionId => $selection) {
+                if (ConfigboxQuestion::questionExists($questionId) && (string) $configuration->getSelection($questionId) !== (string) $selection) {
+                    $configuration->setSelection($questionId, $selection);
+                }
+            }
+
+            $current = $configuration->getSelection($question->id);
+
+            $selection = $question->applyCartQuantity($current, $quantity);
+
+            if ($question->getCartQuantity($question->getStorableValue($selection)) !== $quantity) {
+                throw new LocalizedException(__(\KText::_('The quantity of this item is set in its configuration. Please edit the item to change it.')));
+            }
+
+            $validity = $question->isValidValue($selection);
+
+            if ($validity !== true) {
+                throw new LocalizedException(new \Magento\Framework\Phrase((string) $validity));
+            }
+
+            $answer = \ConfigboxConfiguratorHelper::getMakeSelectionResponse($question->id, $selection, 0, true);
+
+            if (!empty($answer['error'])) {
+                throw new LocalizedException(new \Magento\Framework\Phrase((string) $answer['error']));
+            }
+
+            $configuration->storeSelectionsInDb();
+
+            return json_encode($this->_buildConfigInfo($product, $positionId, $configuration));
+        } finally {
+            if ($previousId) {
+                $positionModel->setId($previousId, false);
+            }
+        }
+    }
+
+    /**
+     * Assemble the value Magento stores for the option — the text a cart line prints, the SKUs
+     * and the totals it prices from.
+     *
+     * @param Product               $product       Product being added
+     * @param int                   $positionId    ConfigBox cart position id
+     * @param ConfigboxConfiguration $configuration Configuration on that position
+     *
+     * @throws Exception
+     *
+     * @return array
+     */
+    protected function _buildConfigInfo(Product $product, $positionId, ConfigboxConfiguration $configuration)
+    {
+        $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
+        $positionModel->setId($positionId, false);
+        $positionDetails = $positionModel->getPositionDetails();
+
+        // The component's totals are those of the whole line, the position's quantity included. Magento
+        // multiplies the option's price with the line's quantity itself, so it gets the price of one.
+        $quantity = max(1, (int) $positionDetails->quantity);
+
+        $skus = [];
+        $texts = [];
+
+        foreach ($configuration->getSelections() as $questionId => $selection) {
+            if (ConfigboxQuestion::questionExists($questionId) == false) {
+                continue;
+            }
+
+            $question = ConfigboxQuestion::getQuestion($questionId);
+
+            // A question having answers does NOT mean its selection is an answer id: a
+            // question type may store something else entirely and still own answers. The
+            // accessory type does exactly that — its selection is a JSON map of answer id to
+            // chosen quantity — so the raw selection string landed here as an array key and
+            // raised "Undefined array key", which Magento's error handler promotes to an
+            // exception. The customer just saw "We can't add this item to your shopping cart
+            // right now" and the add was lost.
+            //
+            // Only dimensions/stabilizer-style types escaped it, because they carry no answers
+            // at all and skip this branch.
+            //
+            // INTERIM: this guard just stops the fatal, so such a type contributes no SKU.
+            // The real answer is a per-type getSku() on the question, which can return the
+            // SKUs of every chosen accessory rather than assuming a single answer.
+            if (!empty($question->answers) && isset($question->answers[$selection]) && $question->answers[$selection]->sku) {
+                $skus[] = $question->answers[$selection]->sku;
+            }
+
+            $texts[] = $question->title . ': ' . $question->getOutputValue($selection);
+        }
+
+        // The selections travel in the quote option JSON into cart, order and every later replay,
+        // so they are stored in their PUBLIC form: an upload record keeps its stored file name
+        // but never the server path or data-folder URL (the component resolves the file from the
+        // name inside the upload folder alone). An old record that still carries a path is
+        // cleaned here the next time it passes through.
+        $selections = [];
+        foreach ($configuration->getSelections() as $questionId => $selection) {
+            $selections[$questionId] = ConfigboxQuestion::getPublicSelectionOf($questionId, $selection);
+        }
+
+        $configInfo = [
+            'position_id' => $positionId,
+            'mage_prod_id' => $product->getId(),
+            'prod_id' => $configuration->getProductId(),
+            'selections' => $selections,
+            'totalNet' => $positionDetails->totalUnreducedNet / $quantity,
+            'totalGross' => $positionDetails->totalUnreducedGross / $quantity,
+            'skus' => $skus,
+            'formattedOptionValue' => implode(', ', $texts),
+        ];
+
+        // Customization hook: a store can append METADATA to the stored option JSON. Define the
+        // global function in a customization system_overrides/ file (those load at ConfigBox
+        // boot, which has necessarily happened by the time this runs); whatever associative
+        // array it returns is stored under the 'metadata' key and travels with the quote item
+        // into cart and order. Core readers pick their keys by name, so the extra key is inert
+        // to them — it exists for other modules to consume downstream. Same hook style as
+        // overrideGetFormattedOptionValue() (see CbConfigurator::getFormattedOptionValue).
+        if (function_exists('appendConfigInfoMetadata')) {
+            $metadata = appendConfigInfoMetadata($configInfo, $positionId);
+            if (is_array($metadata) && count($metadata)) {
+                $configInfo['metadata'] = $metadata;
+            }
+        }
+
+        return $configInfo;
+    }
+}

@@ -1,0 +1,147 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="Magento\Framework\Console\CommandListInterface" type="Rovexo\Cbx\Console\CommandList" />
+    <type name="Magento\Catalog\Ui\DataProvider\Product\Form\Modifier\CustomOptions">
+        <plugin name="configbox_custom_options" type="Rovexo\Cbx\Plugin\Ui\DataProvider\Product\Form\Modifier\CustomOptionsPlugin" />
+    </type>
+
+    <type name="Magento\Catalog\Ui\DataProvider\Product\ProductCustomOptionsDataProvider">
+        <plugin name="configbox_import_options_provider" type="Rovexo\Cbx\Plugin\Ui\DataProvider\Product\ProductCustomOptionsDataProviderPlugin" />
+    </type>
+
+    <!-- Register the 'configbox' option type with M2's own option-type registry. These two
+         arrays are constructor arguments of Magento\Catalog\Model\Product\Option and are what
+         getGroupByType()/groupFactory() read; core fills them from Magento_Catalog's di.xml and
+         module entries merge into that list. This is the declarative equivalent of the around-
+         plugins this module used to carry. -->
+    <type name="Magento\Catalog\Model\Product\Option">
+        <arguments>
+            <argument name="optionGroups" xsi:type="array">
+                <item name="configbox" xsi:type="string">Rovexo\Cbx\Model\Product\Option\Type\CbConfigurator</item>
+            </argument>
+            <argument name="optionTypesToGroups" xsi:type="array">
+                <item name="configbox" xsi:type="string">configbox</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Validate `configbox` options with a validator that knows a configurator carries no
+         price of its own. Validator\Pool is keyed by option type with a `default` fallback, and
+         that default rejects an option whose price/price_type are absent — which is exactly how
+         a ConfigBox option looks when LOADED from the database. Without this entry every
+         ProductRepository::save() of a product carrying one throws 'Invalid option value',
+         closing the product API, the CLI and any script to ConfigBox products. -->
+    <type name="Magento\Catalog\Model\Product\Option\Validator\Pool">
+        <arguments>
+            <argument name="validators" xsi:type="array">
+                <item name="configbox" xsi:type="object">Rovexo\Cbx\Model\Product\Option\Validator\Configbox</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Teach the GraphQL storefront how to read a ConfigBox option off a cart item. The
+         Composite provider throws GraphQlInputException for any option type missing from this
+         map, so without the entry below a headless storefront cannot read a cart at all once
+         it holds a configured product. Declared globally, where Magento_QuoteGraphQl declares
+         the rest of the map. -->
+    <type name="Magento\QuoteGraphQl\Model\CartItem\DataProvider\CustomizableOptionValue\Composite">
+        <arguments>
+            <argument name="customizableOptionValues" xsi:type="array">
+                <item name="configbox" xsi:type="string">Rovexo\Cbx\Model\CartItem\DataProvider\CustomizableOptionValue\Configbox</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <type name="Magento\Quote\Model\Quote">
+        <plugin name="configbox_quote" type="Rovexo\Cbx\Plugin\Quote" />
+    </type>
+
+    <type name="Magento\Wishlist\Model\Wishlist">
+        <plugin name="configbox_wishlist" type="Rovexo\Cbx\Plugin\Wishlist" />
+    </type>
+
+    <!-- The ConfigBox CLI command suite (thin wrappers over the shared ConfigboxCliHelper core;
+         see the library's docs/technical/com_configbox_cli_commands.md). -->
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="configbox_cache_clear" xsi:type="object">Rovexo\Cbx\Console\ClearCacheCommand</item>
+                <item name="configbox_charset" xsi:type="object">Rovexo\Cbx\Console\CharsetFixCommand</item>
+                <item name="configbox_secrets_rotate" xsi:type="object">Rovexo\Cbx\Console\SecretsRotateCommand</item>
+                <item name="configbox_migrate" xsi:type="object">Rovexo\Cbx\Console\MigrateCommand</item>
+                <item name="configbox_migrate_unblock" xsi:type="object">Rovexo\Cbx\Console\MigrateUnblockCommand</item>
+                <item name="configbox_run_task" xsi:type="object">Rovexo\Cbx\Console\RunTaskCommand</item>
+                <item name="configbox_config_get" xsi:type="object">Rovexo\Cbx\Console\ConfigGetCommand</item>
+                <item name="configbox_config_set" xsi:type="object">Rovexo\Cbx\Console\ConfigSetCommand</item>
+                <item name="configbox_config_list" xsi:type="object">Rovexo\Cbx\Console\ConfigListCommand</item>
+                <item name="configbox_sysvar_get" xsi:type="object">Rovexo\Cbx\Console\SysvarGetCommand</item>
+                <item name="configbox_sysvar_set" xsi:type="object">Rovexo\Cbx\Console\SysvarSetCommand</item>
+                <item name="configbox_sysvar_list" xsi:type="object">Rovexo\Cbx\Console\SysvarListCommand</item>
+                <item name="configbox_generate_types" xsi:type="object">Rovexo\Cbx\Console\GenerateTypesCommand</item>
+                <item name="configbox_token_mint" xsi:type="object">Rovexo\Cbx\Console\TokenMintCommand</item>
+                <item name="configbox_token_list" xsi:type="object">Rovexo\Cbx\Console\TokenListCommand</item>
+                <item name="configbox_token_revoke" xsi:type="object">Rovexo\Cbx\Console\TokenRevokeCommand</item>
+                <item name="configbox_api_export" xsi:type="object">Rovexo\Cbx\Console\ApiExportCommand</item>
+                <item name="configbox_mcp" xsi:type="object">Rovexo\Cbx\Console\McpCommand</item>
+                <item name="configbox_chatadvisor_analyze" xsi:type="object">Rovexo\Cbx\Console\ChatAdvisorAnalyzeCommand</item>
+                <item name="configbox_chatadvisor_relay" xsi:type="object">Rovexo\Cbx\Console\ChatAdvisorRelayCommand</item>
+                <item name="configbox_product_export" xsi:type="object">Rovexo\Cbx\Console\ProductExportCommand</item>
+                <item name="configbox_product_import" xsi:type="object">Rovexo\Cbx\Console\ProductImportCommand</item>
+                <item name="configbox_payments_poll" xsi:type="object">Rovexo\Cbx\Console\PaymentsPollCommand</item>
+                <item name="configbox_strings_purge" xsi:type="object">Rovexo\Cbx\Console\StringsPurgeCommand</item>
+                <item name="configbox_custom" xsi:type="object">Rovexo\Cbx\Console\CustomCommand</item>
+                <item name="configbox_client_create" xsi:type="object">Rovexo\Cbx\Console\ClientCreateCommand</item>
+                <item name="configbox_engine_status" xsi:type="object">Rovexo\Cbx\Console\EngineStatusCommand</item>
+                <item name="configbox_materials_sync" xsi:type="object">Rovexo\Cbx\Console\MaterialsSyncCommand</item>
+                <item name="configbox_materials_verify" xsi:type="object">Rovexo\Cbx\Console\MaterialsVerifyCommand</item>
+                <item name="configbox_punchout_account" xsi:type="object">Rovexo\Cbx\Console\PunchoutAccountCommand</item>
+                <item name="configbox_token_scopes" xsi:type="object">Rovexo\Cbx\Console\TokenScopesCommand</item>
+                <item name="configbox_agentlog_prune" xsi:type="object">Rovexo\Cbx\Console\AgentLogPruneCommand</item>
+                <item name="configbox_agentlog_link" xsi:type="object">Rovexo\Cbx\Console\AgentLogLinkCommand</item>
+                <item name="configbox_sampledata_seed" xsi:type="object">Rovexo\Cbx\Console\SampleDataSeedCommand</item>
+                <item name="configbox_uploads_sweep" xsi:type="object">Rovexo\Cbx\Console\UploadsSweepCommand</item>
+                <item name="configbox_webhooks_deliver" xsi:type="object">Rovexo\Cbx\Console\WebhooksDeliverCommand</item>
+                <item name="configbox_licence_status" xsi:type="object">Rovexo\Cbx\Console\LicenceStatusCommand</item>
+                <item name="configbox_licence_refresh" xsi:type="object">Rovexo\Cbx\Console\LicenceRefreshCommand</item>
+                <item name="configbox_licence_dev_install" xsi:type="object">Rovexo\Cbx\Console\LicenceDevInstallCommand</item>
+                <item name="configbox_recommendations_remind" xsi:type="object">Rovexo\Cbx\Console\RecommendationsRemindCommand</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- ConfigBox's own menu (per user, per request) inside the CBX flyout of Magento's admin menu.
+         See Plugin\Adminhtml\BackendMenu for why it works on the rendered HTML and not on the
+         (globally cached) menu model. Declared globally: the block only renders in the admin. -->
+    <type name="Magento\Backend\Block\Menu">
+        <plugin name="rovexo_cbx_backend_menu" type="Rovexo\Cbx\Plugin\Adminhtml\BackendMenu"/>
+    </type>
+    <!-- ConfigBox account security: Magento's own ways to sign in (login form, checkout AJAX login, REST
+         and GraphQL customer tokens) refuse an account with a second sign-in step. Every area, so the
+         token services are covered too. See Plugin/Customer/SecondSignInStep.php. -->
+    <!-- A sales partner with prices on request orders nothing from the cart (Model\OrderBlocker): the
+         checkout, REST and GraphQL all end in QuoteManagement::submit(). -->
+    <type name="Magento\Quote\Model\QuoteManagement">
+        <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Quote\OrderBlockerSubmit"/>
+    </type>
+    <!-- A PunchOut session's cart is not "the customer's cart" (Model\Punchout\CartRegistry). -->
+    <type name="Magento\Quote\Model\ResourceModel\Quote">
+        <plugin name="rovexo_cbx_punchout_cart" type="Rovexo\Cbx\Plugin\Quote\PunchoutCustomerCart"/>
+    </type>
+    <!-- The exception: the multiple-addresses checkout makes its orders itself. (The admin's order form is
+         exempt - etc/adminhtml/di.xml.) -->
+    <type name="Magento\Multishipping\Model\Checkout\Type\Multishipping">
+        <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Multishipping\OrderBlockerCreateOrders"/>
+    </type>
+    <type name="Magento\Customer\Api\AccountManagementInterface">
+        <plugin name="rovexo_cbx_second_signin_step" type="Rovexo\Cbx\Plugin\Customer\SecondSignInStep"/>
+    </type>
+    <!-- The customer session only where somebody asks for it: the cart's resource model is built on the console, too. -->
+    <type name="Magento\Customer\Model\EmailNotificationInterface">
+        <plugin name="rovexo_cbx_seed_without_mail" type="Rovexo\Cbx\Plugin\Customer\SeedWithoutWelcomeMail"/>
+    </type>
+    <type name="Rovexo\Cbx\Model\Punchout\CartRegistry">
+        <arguments>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+</config>

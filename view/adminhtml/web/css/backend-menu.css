@@ -1,0 +1,239 @@
+/**
+ * ConfigBox's entries in Magento's backend menu flyout (Plugin\Adminhtml\BackendMenu renders them).
+ * Loaded on every admin page (layout default.xml), because the flyout is on every admin page; the
+ * ConfigBox skin itself only loads on ConfigBox's own screens. Values are Magento's flyout values.
+ */
+
+/* The links column (Plugin\Adminhtml\BackendMenu::renderSections()): a little room where the next
+ * section's links start, so Dashboard / Calculations / Product Transfer and API Tokens / Webhooks /
+ * Settings / Help read as two blocks without a heading between them. */
+.admin__menu .item-configbox .submenu .cb-mage-menu-item--section-start {
+	margin-top:2rem;
+}
+
+/* A feature that is switched off: listed, but quieter (its note says "off"). */
+.admin__menu .item-configbox .cb-mage-menu-item--muted > a {
+	opacity:.55;
+}
+
+/* A short note after the label ("off"): the group titles' muted colour. */
+.admin__menu .item-configbox .cb-mage-menu-note {
+	margin-left:.4rem;
+	font-size:1.2rem;
+	font-weight:400;
+	color:#a79d95;
+}
+
+/* A count (people waiting for a decision): Magento's notifications counter. */
+.admin__menu .item-configbox .cb-mage-menu-badge {
+	display:inline-block;
+	min-width:1.8rem;
+	margin-left:.6rem;
+	padding:0 .5rem;
+	border-radius:1rem;
+	background:#e22626;
+	color:#fff;
+	font-size:1.1rem;
+	font-weight:700;
+	line-height:1.8rem;
+	text-align:center;
+	vertical-align:.1rem;
+}
+
+/* ---------------------------------------------------------------------------------------------------
+ * THE PRODUCT TREE — its own first column of the flyout (Plugin\Adminhtml\BackendMenu), filled by
+ * js/backend-menu-tree.js. Rows are compact (24px, not the flyout's 44px link rows) and never move when
+ * a branch opens; names are cut with an ellipsis; the record on show is bold, not filled; unpublished
+ * records are dimmed. Selectors carry the doubled .cb-mage-tree to outrank Magento's
+ * `.admin__menu [class*="level-"]:not(.level-0) a`, which pads every flyout link to a 44px row.
+ * ------------------------------------------------------------------------------------------------- */
+.admin__menu .item-configbox .cb-mage-menu-section-tree {
+	width:32rem;
+	min-width:32rem;
+}
+
+/* Magento leaves 45px under every group (.admin__menu .submenu .parent); under the tree that would push
+ * the flyout past the height the tree is fitted to. */
+.admin__menu .item-configbox .submenu .cb-mage-tree-item.parent {
+	margin-bottom:0;
+}
+
+/* The heading links to the product list: Magento's group-title look, but clickable. */
+.admin__menu .item-configbox .submenu .parent .cb-mage-tree-title.cb-mage-tree-title {
+	pointer-events:auto;
+	color:#a79d95;
+	text-decoration:none;
+}
+
+.admin__menu .item-configbox .submenu .parent .cb-mage-tree-title.cb-mage-tree-title:hover,
+.admin__menu .item-configbox .submenu .parent .cb-mage-tree-title.cb-mage-tree-title:focus-visible {
+	color:#fcfcfc;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree {
+	padding:0 1.5rem;
+	font-size:1.4rem;
+	line-height:2.4rem;
+}
+
+.admin__menu .item-configbox .cb-mage-tree--loading:empty::after {
+	content:'…';
+	color:#a79d95;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-mage-tree-search {
+	display:block;
+	width:100%;
+	margin:0 0 1rem;
+	padding:.6rem 1rem;
+	border:1px solid #736963;
+	border-radius:1px;
+	background:rgba(255, 255, 255, .08);
+	color:#fcfcfc;
+	font-size:1.3rem;
+	line-height:1.36;
+	box-shadow:none;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-mage-tree-search::placeholder {
+	color:#a79d95;
+	opacity:1;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-mage-tree-search:focus {
+	border-color:#adadad;
+	outline:none;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree ul {
+	margin:0;
+	padding:0;
+	list-style:none;
+}
+
+/* A long tree scrolls inside its column; js/backend-menu-tree.js sets the max-height so the column ends
+ * where the flyout does (or the window, if that is shorter). */
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-product-list {
+	overflow-y:auto;
+	overscroll-behavior:contain;
+	scrollbar-width:thin;
+	scrollbar-color:#736963 transparent;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-sublist {
+	display:none;
+	padding-left:1.6rem;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-sublist.cb-tree-open {
+	display:block;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li {
+	margin:0;
+	padding:0;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li[hidden] {
+	display:none;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li>div {
+	display:flex;
+	flex-wrap:wrap;
+	align-items:flex-start;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li>div>ul {
+	flex-basis:100%;
+}
+
+/* The open/close toggle: a caret, turned down when open. Items without children keep its room, so
+ * every name in a list starts on one line. */
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-trigger {
+	flex:0 0 1.6rem;
+	height:2.4rem;
+	position:relative;
+	cursor:pointer;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-trigger.cb-tree-has-children::before {
+	content:'';
+	position:absolute;
+	left:.3rem;
+	top:50%;
+	margin-top:-.4rem;
+	border-style:solid;
+	border-width:.4rem 0 .4rem .6rem;
+	border-color:transparent transparent transparent #a79d95;
+	transition:transform .1s linear;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-trigger.cb-tree-has-children:hover::before {
+	border-left-color:#fcfcfc;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-trigger.trigger-opened::before {
+	transform:rotate(90deg);
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-trigger.cb-tree-no-children {
+	cursor:default;
+}
+
+/* Answers have no toggle at all: their row starts where a toggle would be. */
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-answer>div {
+	padding-left:1.6rem;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree a {
+	display:block;
+	flex:1 1 0;
+	min-width:0;
+	padding:0 .4rem;
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap;
+	color:#fcfcfc;
+	line-height:2.4rem;
+	text-decoration:none;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree a:hover,
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree a:focus-visible {
+	background:rgba(255, 255, 255, .07);
+	color:#fff;
+	text-decoration:none;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li.active>div>a {
+	font-weight:700;
+	color:#fff;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree li.inactive>div>a {
+	opacity:.55;
+}
+
+/* "Add product / page / question": the add sign takes the toggle's place. */
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-add>a {
+	display:flex;
+	color:#a79d95;
+	padding-left:0;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-add>a::before {
+	content:'+';
+	flex:0 0 1.6rem;
+	text-align:left;
+	padding-left:.2rem;
+	font-weight:700;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-add>a:hover {
+	color:#fcfcfc;
+}
+
+.admin__menu .item-configbox .cb-mage-tree.cb-mage-tree .cb-tree-product.cb-tree-add {
+	margin-top:.6rem;
+}

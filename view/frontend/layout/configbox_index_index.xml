@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+    A ConfigBox storefront page (the invitation page, the partner area, the customer's account pages)
+    inside the store's own page. Controller/Index/Index runs the view and puts its output into
+    configbox.view. Not cacheable: such a page is per visitor or per token, and one non-cacheable
+    block keeps the whole page out of the full page cache.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="1column" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Text" name="configbox.view" cacheable="false"/>
+        </referenceContainer>
+        <referenceBlock name="before.body.end">
+            <block name="configbox.assets" as="configbox-assets" template="Rovexo_Cbx::assets.phtml" cacheable="false"/>
+        </referenceBlock>
+    </body>
+</page>
