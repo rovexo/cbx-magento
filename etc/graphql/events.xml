@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- A guest who ordered a ConfigBox product gets an account (Model\SilentAccount). -->
+    <event name="checkout_submit_all_after">
+        <observer name="rovexo_cbx_guest_order_account" instance="Rovexo\Cbx\Observer\GuestOrderAccount"/>
+    </event>
+</config>

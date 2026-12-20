@@ -24,41 +24,6 @@ use Magento\Framework\Controller\ResultInterface;
 class Index extends Action
 {
     /**
-     * Gives a cold visitor a form_key cookie holding the session's form key.
-     *
-     * Every ConfigBox form on Magento posts the form key in its action address (getRoute()). On a
-     * visitor's first page Magento has no form_key cookie yet; its page-cache JS
-     * (Magento_PageCache/js/form-key-provider) then INVENTS one, and on the next request core's
-     * RegisterFormKeyFromCookie makes that invented key the session's. The key printed into the form
-     * on the first view was stale before the form was sent, so a guest's first POST - the invitation
-     * page opened from a mail, "Become a sales partner", "Request a company account" - bounced to the
-     * home page with "Invalid form key". With the cookie set to the session's key here, the JS adopts
-     * it and the keys agree. Magento's form-key check stays on for every request. Cookie settings as
-     * core's own RegisterFormKeyFromCookie writes them.
-     */
-    private function shareFormKeyWithCookie(): void
-    {
-        $om = \Magento\Framework\App\ObjectManager::getInstance();
-        /** @var \Magento\Framework\App\PageCache\FormKey $cookieFormKey */
-        $cookieFormKey = $om->get(\Magento\Framework\App\PageCache\FormKey::class);
-        if ($cookieFormKey->get()) {
-            return;
-        }
-        /** @var \Magento\Framework\Session\Config\ConfigInterface $sessionConfig */
-        $sessionConfig = $om->get(\Magento\Framework\Session\Config\ConfigInterface::class);
-        $metadata = $om->get(\Magento\Framework\Stdlib\Cookie\CookieMetadataFactory::class)->createPublicCookieMetadata();
-        $metadata->setDomain($sessionConfig->getCookieDomain());
-        $metadata->setPath($sessionConfig->getCookiePath());
-        $metadata->setSecure($sessionConfig->getCookieSecure());
-        $metadata->setSameSite('Lax');
-        $lifetime = $sessionConfig->getCookieLifetime();
-        if ($lifetime !== 0) {
-            $metadata->setDuration($lifetime);
-        }
-        $cookieFormKey->set($om->get(\Magento\Framework\Data\Form\FormKey::class)->getFormKey(), $metadata);
-    }
-
-    /**
      * The main execute() method
      *
      * @return ResponseInterface|ResultInterface|void
@@ -104,7 +69,8 @@ class Index extends Action
             if ($status >= 400) {
                 $this->getResponse()->setHttpResponseCode($status);
             }
-            $this->shareFormKeyWithCookie();
+            // Every ConfigBox form posts the form key in its action address: a visitor's first page has to set the cookie.
+            \Magento\Framework\App\ObjectManager::getInstance()->get(\Rovexo\Cbx\Model\FormKeyCookie::class)->share();
             $this->_view->loadLayout();
             $block = $this->_view->getLayout()->getBlock('configbox.view');
             if ($block) {

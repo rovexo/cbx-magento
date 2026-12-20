@@ -6,7 +6,7 @@
 
 namespace Rovexo\Cbx\Console;
 
-use Rovexo\Cbx\Plugin\Customer\SeedWithoutWelcomeMail;
+use Rovexo\Cbx\Plugin\Customer\WithoutWelcomeMail;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -121,7 +121,7 @@ HELP
 
         $io->title('ConfigBox — Sample Data');
 
-        SeedWithoutWelcomeMail::$active = true;
+        WithoutWelcomeMail::$active = true;
 
         try {
             $report = \ConfigboxCliHelper::seedSampleData([
@@ -153,7 +153,7 @@ HELP
 
             return Command::FAILURE;
         } finally {
-            SeedWithoutWelcomeMail::$active = false;
+            WithoutWelcomeMail::$active = false;
         }
 
         if (!empty($report['inventory'])) {

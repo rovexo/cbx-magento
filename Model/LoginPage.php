@@ -13,8 +13,8 @@ use Magento\Framework\UrlInterface;
  * session). The header's Sign In and every guest redirect to customer/account/login are among them.
  * With `platform` (the default an updating Magento install keeps, migration 3.8.69), nothing changes.
  *
- * What stays Magento's in both settings: the checkout's inline sign-in (email step, authentication
- * popup, customer/ajax/login) and forgot / reset password - they are part of Magento's checkout and
+ * What stays Magento's in both settings: the sign-in inside the checkout ("Sign In" button, email
+ * step, customer/ajax/login) and forgot / reset password - they are part of Magento's checkout and
  * account flows and post to Magento's own endpoints.
  *
  * Every method answers "leave Magento alone" when ConfigBox cannot be asked (not initialised, CLI, an
@@ -92,8 +92,8 @@ class LoginPage
     }
 
     /**
-     * ConfigBox's sign-in page coming back to the checkout - for the checkout's own ways to sign in (its
-     * "Sign In" button, the mini cart's sign-in popup), while customers sign in on ConfigBox's page.
+     * ConfigBox's sign-in page coming back to the checkout - for the sign-in popup in front of it (the cart's, where
+     * guests may not check out), while customers sign in on ConfigBox's page.
      *
      * @return string '' while the setting is Magento's login
      */

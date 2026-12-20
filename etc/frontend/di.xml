@@ -65,16 +65,28 @@
         <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Checkout\OrderBlockerStorefront"/>
         <plugin name="rovexo_cbx_punchout" type="Rovexo\Cbx\Plugin\Checkout\PunchoutCartExit" sortOrder="20"/>
     </type>
+    <!-- The checkout's e-mail field says that an order with a ConfigBox product makes an account. -->
     <type name="Magento\Checkout\Model\CompositeConfigProvider">
         <arguments>
             <argument name="configProviders" xsi:type="array">
-                <item name="rovexo_cbx_sign_in" xsi:type="object">Rovexo\Cbx\Model\Checkout\SignInConfigProvider</item>
+                <item name="rovexo_cbx_guest_account" xsi:type="object">Rovexo\Cbx\Model\Checkout\GuestAccountConfigProvider</item>
             </argument>
         </arguments>
+    </type>
+    <!-- The sign-in inside the checkout is Magento's; only an account with a second step goes to ConfigBox's page. -->
+    <type name="Magento\Customer\Controller\Ajax\Login">
+        <plugin name="rovexo_cbx_second_step_from_checkout" type="Rovexo\Cbx\Plugin\Customer\SecondStepFromCheckout"/>
+    </type>
+    <type name="Rovexo\Cbx\Controller\Index\Index">
+        <plugin name="rovexo_cbx_second_step_sentence" type="Rovexo\Cbx\Plugin\Customer\SecondStepSentence"/>
     </type>
     <!-- "generator" in the head of pages that show ConfigBox. Before Magento's page cache plugins (no sortOrder: 0),
          which store the page as it is then. -->
     <type name="Magento\Framework\View\Result\Page">
         <plugin name="rovexo_cbx_generator_tag" type="Rovexo\Cbx\Plugin\Result\GeneratorTag" sortOrder="-10"/>
+    </type>
+    <!-- No "Create an Account" on the success page where the guest's order made one (Model\SilentAccount). -->
+    <type name="Magento\Checkout\Block\Registration">
+        <plugin name="rovexo_cbx_silent_account" type="Rovexo\Cbx\Plugin\Checkout\RegistrationAfterSilentAccount"/>
     </type>
 </config>

@@ -21,6 +21,8 @@ use Rovexo_Cbx_KenedoLoader as KenedoLoader;
  * - Magento's login form: refused with a sentence, and the customer session remembers it so the login
  *   page sends the browser on to ConfigBox's sign-in page (LoginPageRedirect), whatever the "Sign-in
  *   page" setting.
+ * - The sign-in inside the checkout, and Magento's popup (customer/ajax/login): the same, sent on by
+ *   SecondStepFromCheckout.
  * - REST / GraphQL customer tokens: refused - by decision (2026-12-13, cbx-joomla's recommendation; Martin
  *   to confirm). A token would be a way past the second step. Such a customer's integration uses a
  *   ConfigBox API key instead.
@@ -37,6 +39,9 @@ class SecondSignInStep
 {
     /** The customer session key LoginPageRedirect reads: the last password sign-in needs the second step. */
     public const SESSION_KEY = 'cbx_second_signin_step';
+
+    /** What the customer reads when a sign-in of Magento's is refused */
+    public const REFUSAL = 'This account is protected with a second sign-in step. Please sign in on the store\'s sign-in page, which asks for it.';
 
     /** @var CustomerSession */
     private $customerSession;
@@ -83,9 +88,7 @@ class SecondSignInStep
             // No session (a token request) - the refusal below is all there is to do.
         }
 
-        throw new LocalizedException(__(
-            'This account is protected with a second sign-in step. Please sign in on the store\'s sign-in page, which asks for it.'
-        ));
+        throw new LocalizedException(__(self::REFUSAL));
     }
 
     /**

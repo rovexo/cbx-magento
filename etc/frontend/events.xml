@@ -23,4 +23,8 @@
     <event name="catalog_product_collection_load_after">
         <observer name="cb_prices_on_request" instance="Rovexo\Cbx\Observer\PricesOnRequestProducts"/>
     </event>
+    <!-- A guest who ordered a ConfigBox product gets an account (Model\SilentAccount). -->
+    <event name="checkout_submit_all_after">
+        <observer name="rovexo_cbx_guest_order_account" instance="Rovexo\Cbx\Observer\GuestOrderAccount"/>
+    </event>
 </config>

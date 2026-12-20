@@ -117,7 +117,7 @@ class BuyingOptions
 
         $answer->mayOrder = ($answer->orderBlocker === '');
         $answer->mayQuote = ($answer->quoteBlocker === '');
-        $answer->needsLogin = ($answer->mayQuote && $customerId <= 0);
+        $answer->needsLogin = ($answer->mayQuote && $customerId <= 0 && !\ConfigboxGuestAccount::isAllowed(\ConfigboxGuestAccount::PURPOSE_QUOTE));
         if (!$answer->mayOrder && !$answer->mayQuote) {
             $answer->blockedMessage = $answer->quoteBlocker;
         }

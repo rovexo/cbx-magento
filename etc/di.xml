@@ -136,10 +136,12 @@
     </type>
     <type name="Magento\Customer\Api\AccountManagementInterface">
         <plugin name="rovexo_cbx_second_signin_step" type="Rovexo\Cbx\Plugin\Customer\SecondSignInStep"/>
+        <!-- A password chosen with a mailed link proves the address of an account made on the way. -->
+        <plugin name="rovexo_cbx_silent_account_confirmed" type="Rovexo\Cbx\Plugin\Customer\SilentAccountConfirmed"/>
     </type>
     <!-- The customer session only where somebody asks for it: the cart's resource model is built on the console, too. -->
     <type name="Magento\Customer\Model\EmailNotificationInterface">
-        <plugin name="rovexo_cbx_seed_without_mail" type="Rovexo\Cbx\Plugin\Customer\SeedWithoutWelcomeMail"/>
+        <plugin name="rovexo_cbx_without_welcome_mail" type="Rovexo\Cbx\Plugin\Customer\WithoutWelcomeMail"/>
     </type>
     <type name="Rovexo\Cbx\Model\Punchout\CartRegistry">
         <arguments>
