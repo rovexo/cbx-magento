@@ -715,17 +715,19 @@ class AgentOrderPlacer
 
         foreach ($rows as $row) {
             $question = json_decode((string) $row->question_snapshot, true) ?: [];
-            $selections[(int) $row->question_id] = $row->answer_id ? (int) $row->answer_id : (string) $row->value;
+            $questionId = (int) $row->question_id;
+            $answers = \ConfigboxQuestion::questionExists($questionId) ? \ConfigboxQuestion::getQuestion($questionId)->answers : [];
+            // Documents made before the component checked it can hold a number the customer typed as if it were an
+            // answer ("12.5" as answer 12). Only an answer of that very question counts, else the typed value does.
+            $answer = $row->answer_id ? ($answers[(int) $row->answer_id] ?? null) : null;
+            $selections[$questionId] = $answer ? (int) $row->answer_id : (string) ($row->value ?? $row->answer_id);
 
             if (!empty($row->show_in_overviews)) {
                 $texts[] = (isset($question['question_title']) ? $question['question_title'] . ': ' : '') . (string) $row->output_value;
             }
 
-            if ($row->answer_id && \ConfigboxQuestion::questionExists((int) $row->question_id)) {
-                $answers = \ConfigboxQuestion::getQuestion((int) $row->question_id)->answers;
-                if (!empty($answers[(int) $row->answer_id]->sku)) {
-                    $skus[] = $answers[(int) $row->answer_id]->sku;
-                }
+            if ($answer && !empty($answer->sku)) {
+                $skus[] = $answer->sku;
             }
         }
 
