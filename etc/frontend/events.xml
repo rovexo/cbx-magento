@@ -9,6 +9,12 @@
         <observer name="cb_prices_on_request_context" instance="Rovexo\Cbx\Observer\PricesOnRequestContext"/>
         <!-- Links to Approvals and Quotes in the header: the page cache varies by who gets them. -->
         <observer name="cb_staff_pages_context" instance="Rovexo\Cbx\Observer\StaffPagesContext"/>
+        <!-- "Add to Cart", "Add to a quote" or neither on ConfigBox products: the page cache varies by that too. -->
+        <observer name="cb_buying_options_context" instance="Rovexo\Cbx\Observer\BuyingOptionsContext"/>
+    </event>
+    <!-- A new password ends the customer's other sessions, also those that signed in through ConfigBox. -->
+    <event name="customer_data_object_login">
+        <observer name="cb_bind_customer_to_session" instance="Rovexo\Cbx\Observer\BindCustomerToSession"/>
     </event>
     <!-- ...and Magento's own can_show_price flag follows it. -->
     <event name="catalog_product_load_after">

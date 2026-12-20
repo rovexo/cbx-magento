@@ -80,11 +80,17 @@ class Index extends Action
             KenedoPlatform::p()->echoOutput($this->getOutput());
         } else {
             $this->_view->loadLayout();
-            // Magento's own header row names the page ("CBX", as the menu entry does) and the
-            // sidebar marks the CBX entry as the current one. ConfigBox's own view title (Products,
-            // Settings...) stays in the content below, as on Joomla.
+            // Magento's own header row and the browser tab name the screen ("Quotes", "Settings"): the
+            // block takes the title out of ConfigBox's view (it renders while the layout loads). Where the
+            // view has none, "CBX", as the menu entry. The sidebar marks the CBX entry as the current one.
             $this->_setActiveMenu('Rovexo_Cbx::configbox');
-            $this->_view->getPage()->getConfig()->getTitle()->prepend(__('CBX'));
+            $title = $this->_view->getPage()->getConfig()->getTitle();
+            $title->prepend(__('CBX'));
+            $block = $this->_view->getLayout()->getBlock('configboxadmin');
+            $screenTitle = $block ? $block->takeScreenTitle() : '';
+            if ($screenTitle !== '') {
+                $title->prepend($screenTitle);
+            }
             $this->_view->renderLayout();
         }
     }

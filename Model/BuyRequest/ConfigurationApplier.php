@@ -10,6 +10,7 @@ use KenedoModel;
 use Magento\Catalog\Model\Product;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
+use Rovexo\Cbx\Model\BuyingOptions;
 use Rovexo\Cbx\Model\Prepare;
 
 /**
@@ -51,9 +52,15 @@ class ConfigurationApplier
      */
     protected $_suspended = 0;
 
-    public function __construct(Prepare $prepare)
+    /**
+     * @var BuyingOptions
+     */
+    protected $_buyingOptions;
+
+    public function __construct(Prepare $prepare, BuyingOptions $buyingOptions)
     {
         $this->_prepare = $prepare;
+        $this->_buyingOptions = $buyingOptions;
     }
 
     /**
@@ -83,14 +90,22 @@ class ConfigurationApplier
      * Write the current ConfigBox configuration into the buy request, for every ConfigBox
      * option the product carries.
      *
-     * @param Product    $product Product being added
-     * @param DataObject $request Buy request, modified in place
+     * Refused (LocalizedException) for somebody who may not order the product: ConfigBox's buying options
+     * (Model\BuyingOptions) - a customer group without checkout, prices that come with a quote. This is the one
+     * way a ConfigBox product gets into Magento's cart, so the refusal holds for the product page, REST, GraphQL,
+     * the wish list and a reorder alike. The buttons on the product page are a courtesy on top.
+     *
+     * @param Product    $product    Product being added
+     * @param DataObject $request    Buy request, modified in place
+     * @param int|null   $customerId The cart's Magento customer (0: not signed in); null for the session's
+     * @param bool       $intoCart   false for the wish list: keeping a configuration is no order, so nothing is
+     *                               refused there - moving it to the cart later comes through here again
      *
      * @throws Exception
      *
      * @return void
      */
-    public function apply(Product $product, DataObject $request)
+    public function apply(Product $product, DataObject $request, ?int $customerId = null, bool $intoCart = true)
     {
         if ($this->_suspended > 0) {
             return;
@@ -122,6 +137,14 @@ class ConfigurationApplier
 
             $positionId = $this->_resolvePositionId($product, $submitted);
             $configuration = ConfigboxConfiguration::getInstance($positionId);
+
+            if ($intoCart) {
+                $buying = $this->_buyingOptions->forProduct((int) $configuration->getProductId(), $customerId);
+                if (!$buying->mayOrder) {
+                    throw new LocalizedException(__($buying->orderBlocker));
+                }
+            }
+
             $configuration->storeSelectionsInDb();
 
             $requestData['options'][$optionId] = json_encode(

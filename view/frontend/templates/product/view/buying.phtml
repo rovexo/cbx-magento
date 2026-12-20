@@ -1,0 +1,32 @@
+<?php
+/**
+ * ConfigBox's buying part of a product page: "Add to a quote" and the sentence for somebody who may do neither.
+ * Layout block cbx.product.buying (Block\Product\View\Buying). Override it in a theme as
+ * Rovexo_Cbx/templates/product/view/buying.phtml; keep the data- attributes, configbox/m2 and
+ * configbox/commerce2quotedialog work through them:
+ *
+ *   data-cb-m2-buying      the block; data-may-order says whether Magento's "Add to Cart" applies (configurator.css)
+ *   data-cb-add-to-quote   any element with it opens the "Add to a quote" dialog; data-needs-login asks for the
+ *                          sign-in first; data-alone-class / data-beside-class are its classes without and with a
+ *                          cart button
+ *   .cb-m2-buying-blocked  the sentence; its first child takes the text after a sign-in
+ *
+ * @var \Rovexo\Cbx\Block\Product\View\Buying $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+$buying = $block->getBuyingOptions();
+?>
+<div class="cb-m2-buying" data-cb-m2-buying data-may-order="<?= (int) $buying->mayOrder ?>">
+    <button type="button"
+            class="<?= $escaper->escapeHtmlAttr($block->getQuoteButtonClass()) ?>"
+            data-cb-add-to-quote
+            data-alone-class="<?= $escaper->escapeHtmlAttr($block::CLASS_ALONE) ?>"
+            data-beside-class="<?= $escaper->escapeHtmlAttr($block::CLASS_BESIDE) ?>"
+            data-testid="m2-add-to-quote"<?= $buying->needsLogin ? ' data-needs-login="1"' : '' ?><?= $buying->mayQuote ? '' : ' hidden' ?>>
+        <span class="cb-btn-label-idle"><?= $escaper->escapeHtml($block->text('COMMERCE2_PARTNER_ADD_TO_QUOTE', 'Add to a quote')) ?></span>
+        <span class="cb-btn-label-busy" data-label="<?= $escaper->escapeHtmlAttr($block->text('ADD_TO_QUOTE_BUSY', 'Adding to the quote…')) ?>"></span>
+    </button>
+    <div class="message notice cb-m2-buying-blocked" data-testid="m2-buying-blocked"<?= (!$buying->mayOrder && !$buying->mayQuote) ? '' : ' hidden' ?>>
+        <div><?= $escaper->escapeHtml($buying->blockedMessage) ?></div>
+    </div>
+</div>

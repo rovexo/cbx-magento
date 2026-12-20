@@ -105,6 +105,14 @@ class Index extends Action
                 $block->setText($output);
             }
             $title = trim((string) KenedoPlatform::p()->getDocumentTitle());
+            // A page with a heading of its own shows no second one: Magento's (page.main.title, which prints
+            // whatever title is set) goes. Where the view named no document title, its heading is the title.
+            if (preg_match('#<h1\b[^>]*>(.*?)</h1>#is', (string) $output, $heading)) {
+                $this->_view->getLayout()->unsetElement('page.main.title');
+                if ($title === '') {
+                    $title = trim(html_entity_decode(strip_tags($heading[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                }
+            }
             if ($title !== '') {
                 $this->_view->getPage()->getConfig()->getTitle()->set($title);
             }
@@ -146,8 +154,19 @@ class Index extends Action
             // Start a new output buffer
             ob_start();
 
-            // Execute the task
-            $controller->execute($task);
+            // Execute the task. A view or task that answers "not here" throws code 404 (the dealer locator
+            // while it is switched off, a record that does not exist): Magento's noroute page, as the shared
+            // dispatcher answers on the other platforms - not a 500 and an error report.
+            try {
+                $controller->execute($task);
+            } catch (\Exception $e) {
+                ob_end_clean();
+                // "Task not found." stays ConfigBox's own answer (the shared dispatcher treats it apart too).
+                if ((int) $e->getCode() === 404 && strpos($e->getMessage(), 'Task not found.') !== 0) {
+                    throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'), $e);
+                }
+                throw $e;
+            }
 
             // Get the output so far in a variable
             $output = ob_get_clean();

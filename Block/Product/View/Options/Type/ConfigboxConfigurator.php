@@ -70,7 +70,8 @@ class ConfigboxConfigurator extends \Magento\Catalog\Block\Product\View\Options\
             $configInfo = json_decode($options[$optionId], true);
             // A line opened from the cart carries its totals; a customer who may not see ConfigBox
             // prices gets the configuration without them (see Model\PricesOnRequest).
-            if (is_array($configInfo) && $this->getPricesOnRequest()->hidesPrices()) {
+            if (is_array($configInfo) && $this->getPricesOnRequest()
+                ->hidesPricesOfConfigboxProduct((int) $this->_prepare->getCbProductId($mageProdId))) {
                 $configInfo = \ConfigboxConfiguratorApiHelper::withoutPriceData($configInfo);
             }
         } else {

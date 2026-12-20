@@ -46,6 +46,9 @@ class InitKenedo implements ObserverInterface
         $kenedo = new KenedoLoader();
         $kenedo->initKenedo();
 
+        // Magento's page cache follows ConfigBox's customer groups and settings (Model\ComponentObserver\PageCache)
+        \KenedoObserver::registerObserver(\Rovexo\Cbx\Model\ComponentObserver\PageCache::class);
+
         try {
             \ConfigboxUserHelper::syncWithPlatformUser();
         } catch (\Throwable $e) {

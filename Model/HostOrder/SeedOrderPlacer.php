@@ -29,7 +29,9 @@ class SeedOrderPlacer extends AgentOrderPlacer
      * @param bool   $paid
      * @param string $date Y-m-d H:i:s, UTC
      *
-     * @return int|null The ConfigBox order, null if Magento could not place it (the reason is in the error log)
+     * @return int|null The ConfigBox order, null if there is no such quote
+     *
+     * @throws Throwable why Magento could not place it (also in the error log)
      */
     public function seed($quoteId, $status, $paid, $date)
     {
@@ -56,7 +58,8 @@ class SeedOrderPlacer extends AgentOrderPlacer
         } catch (Throwable $e) {
             \KLog::log('Sample data: quote ' . (int) $quoteId . ' did not become a Magento order: ' . $e->getMessage(), 'error');
 
-            return null;
+            // The seeder prints the reason and tries the same quote again on its next run
+            throw $e;
         } finally {
             self::$placing = false;
         }

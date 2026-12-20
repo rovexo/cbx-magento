@@ -5,6 +5,26 @@
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
+        <!-- The header bar (next to "Sign In"): ConfigBox's public pages, each while the store offers it
+             (Model\StorefrontPages). Magento has no storefront menu to put them in - without these a
+             visitor could not find them. -->
+        <referenceBlock name="header.links">
+            <block class="Rovexo\Cbx\Block\Storefront\PageLink" name="rovexo-cbx-header-dealer-locator-link" before="-">
+                <arguments>
+                    <argument name="page" xsi:type="string">dealer_locator</argument>
+                </arguments>
+            </block>
+            <block class="Rovexo\Cbx\Block\Storefront\PageLink" name="rovexo-cbx-header-customer-area-link" after="rovexo-cbx-header-dealer-locator-link">
+                <arguments>
+                    <argument name="page" xsi:type="string">customer_area</argument>
+                </arguments>
+            </block>
+            <block class="Rovexo\Cbx\Block\Storefront\PageLink" name="rovexo-cbx-header-partner-area-link" after="rovexo-cbx-header-customer-area-link">
+                <arguments>
+                    <argument name="page" xsi:type="string">partner_area</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
         <referenceBlock name="top.links">
             <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-header-approvals-link">
                 <arguments>
@@ -21,5 +41,9 @@
                 </arguments>
             </block>
         </referenceBlock>
+        <!-- The product advisor follows a visitor onto Magento's own pages (templates/chatadvisor-page-script.phtml) -->
+        <referenceContainer name="before.body.end">
+            <block name="rovexo-cbx-chatadvisor-page-script" template="Rovexo_Cbx::chatadvisor-page-script.phtml"/>
+        </referenceContainer>
     </body>
 </page>

@@ -21,6 +21,8 @@ use Magento\Quote\Model\QuoteValidator;
 use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
 use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Sales\Api\OrderRepositoryInterface;
+use Magento\Sales\Model\Order;
+use Magento\Sales\Model\Order\Email\Sender\OrderSender;
 use Magento\Sales\Model\ResourceModel\Order\CollectionFactory as OrderCollectionFactory;
 use Magento\Shipping\Model\Config as ShippingConfig;
 use Magento\Store\Model\App\Emulation;
@@ -90,6 +92,8 @@ class AgentOrderPlacer
     protected $quoteValidator;
     /** @var MirrorSync */
     protected $mirrorSync;
+    /** @var OrderSender */
+    protected $orderSender;
 
     /** @var array|null The shop account of the last check or placement: customerId, email, chosenAs */
     protected $lastAccount = null;
@@ -120,7 +124,8 @@ class AgentOrderPlacer
         ShippingConfig $shippingConfig,
         ConfigurationApplier $applier,
         QuoteValidator $quoteValidator,
-        MirrorSync $mirrorSync
+        MirrorSync $mirrorSync,
+        OrderSender $orderSender
     ) {
         $this->quoteFactory = $quoteFactory;
         $this->quoteResource = $quoteResource;
@@ -137,6 +142,7 @@ class AgentOrderPlacer
         $this->applier = $applier;
         $this->quoteValidator = $quoteValidator;
         $this->mirrorSync = $mirrorSync;
+        $this->orderSender = $orderSender;
     }
 
     // =============================================================================================
@@ -324,8 +330,32 @@ class AgentOrderPlacer
                 throw $this->refusal($e);
             }
 
+            $this->confirm($order);
+
             return $this->mirror($quoteId, (string) $order->getIncrementId());
         });
+    }
+
+    /**
+     * Sends Magento's order confirmation where Magento did not: its observer (Magento\Quote\Observer\SubmitObserver)
+     * is registered for the storefront and the APIs only, so an order placed from the back office - staff approve an AI
+     * agent's order - or on the command line told the customer nothing. The sender notes on the order that it ran
+     * (send_email), whether the mail is switched off, sent or queued: then there is nothing to do.
+     *
+     * @param Order $order
+     */
+    protected function confirm($order)
+    {
+        if ($order->getSendEmail() !== null || !$order->getCanSendNewEmailFlag()) {
+            return;
+        }
+
+        try {
+            $this->orderSender->send($order);
+        } catch (Throwable $e) {
+            // The order stands; staff can send the mail again from it
+            \KLog::log('The confirmation of Magento order ' . $order->getIncrementId() . ' was not sent: ' . $e->getMessage(), 'error');
+        }
     }
 
     /**
@@ -804,8 +834,9 @@ class AgentOrderPlacer
     // =============================================================================================
 
     /**
-     * A phone number for an address that has none: the quote's customer's, else its author's (the
-     * shop's address form asks for one, and a carrier needs it).
+     * A phone number for an address that has none: the quote's customer's, else its author's, else the one
+     * on an address of theirs: the order's other address, the default one, the latest (the shop's address form
+     * asks for one, and a carrier needs it).
      *
      * @param object $quote
      *
@@ -815,8 +846,17 @@ class AgentOrderPlacer
     {
         $db = KenedoPlatform::getDb();
         $db->setQuery("SELECT `phone` FROM `#__cbx_party` WHERE `id` IN (" . (int) $quote->customer_party_id . ", " . (int) $quote->author_party_id . ") AND `phone` <> '' ORDER BY `id` = " . (int) $quote->customer_party_id . " DESC LIMIT 1");
+        $phone = \ConfigboxPhoneHelper::getPlainNumber($db->loadResult());
 
-        return (string) $db->loadResult();
+        if ($phone !== '') {
+            return $phone;
+        }
+
+        $db->setQuery("SELECT a.`phone` FROM `#__cbx_address` AS a JOIN `#__cbx_party` AS p ON p.`id` = a.`party_id`"
+            . " WHERE a.`party_id` IN (" . (int) $quote->customer_party_id . ", " . (int) $quote->author_party_id . ") AND a.`phone` <> ''"
+            . " ORDER BY a.`party_id` = " . (int) $quote->customer_party_id . " DESC, a.`id` IN (" . (int) $quote->shipping_address_id . ", " . (int) $quote->billing_address_id . ") DESC, a.`id` = p.`default_shipping_address_id` DESC, a.`id` DESC LIMIT 1");
+
+        return \ConfigboxPhoneHelper::getPlainNumber($db->loadResult());
     }
 
     /**

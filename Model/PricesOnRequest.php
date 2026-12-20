@@ -13,6 +13,9 @@ use Magento\Catalog\Model\Product;
  * category and product pages, the product page's price config, the opengraph meta, the mini cart.
  * Every Magento-side plugin asks this class, so they all follow the same gate as the component.
  *
+ * A product's own switch "Show Prices" (ConfigboxConfiguratorApiHelper::mayShowPrices()) hides its figures
+ * for everybody; hidesPricesOfConfigboxProduct() asks both.
+ *
  * Only ConfigBox products are affected: they are what a quote prices. A plain Magento product keeps
  * its price.
  *
@@ -70,6 +73,27 @@ class PricesOnRequest
     }
 
     /**
+     * Both gates: what this customer may see, and the product's own "Show Prices" switch.
+     *
+     * @param int $cbProductId ConfigBox product id
+     * @return bool Whether this customer may see no price of this ConfigBox product
+     */
+    public function hidesPricesOfConfigboxProduct(int $cbProductId): bool
+    {
+        if ($this->hidesPrices()) {
+            return true;
+        }
+
+        try {
+            return $cbProductId > 0
+                && class_exists(\ConfigboxConfiguratorApiHelper::class)
+                && \ConfigboxConfiguratorApiHelper::mayShowPrices($cbProductId) == false;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
      * @param mixed $product A catalog product (or any saleable item)
      * @return bool Whether it is mapped to a ConfigBox product
      */
@@ -84,6 +108,7 @@ class PricesOnRequest
      */
     public function hidesPriceOf($product): bool
     {
-        return $this->isConfigboxProduct($product) && $this->hidesPrices();
+        return $this->isConfigboxProduct($product)
+            && $this->hidesPricesOfConfigboxProduct((int) $product->getData('configbox_product_id'));
     }
 }

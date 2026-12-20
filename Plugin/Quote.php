@@ -49,7 +49,9 @@ class Quote
         $processMode = AbstractType::PROCESS_MODE_FULL
     ) {
         if ($request instanceof \Magento\Framework\DataObject) {
-            $this->_applier->apply($product, $request);
+            // The cart's own customer decides whether a ConfigBox product may go in (a cart of a REST or GraphQL
+            // customer has no storefront session behind it)
+            $this->_applier->apply($product, $request, (int) $subject->getCustomerId());
         }
     }
 }

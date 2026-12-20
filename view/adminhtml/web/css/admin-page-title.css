@@ -1,0 +1,12 @@
+/* ConfigBox's screens in Magento's admin: the title is in Magento's header row (Block\Adminhtml\Configbox). */
+.configbox-admin-index .cb-content .cb-title.cbx-title-in-header {
+    display: none;
+}
+
+/* On an edit screen the heading's row stays: the task buttons stand in it. */
+.configbox-admin-index .cb-content .cb-form > .cb-title.cbx-title-in-header {
+    display: flex;
+    visibility: hidden;
+    overflow: hidden;
+    max-height: 46px;
+}

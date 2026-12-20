@@ -2,7 +2,7 @@
 namespace Rovexo\Cbx\Plugin\Checkout;
 
 use Magento\Checkout\Controller\Index\Index as CheckoutPage;
-use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\Controller\Result\RedirectFactory;
 use Rovexo\Cbx\Model\OrderBlocker;
 
@@ -23,28 +23,36 @@ class OrderBlockerStorefront
     /** @var OrderBlocker */
     private $orderBlocker;
 
-    /** @var CustomerSession */
-    private $customerSession;
+    /** @var CheckoutSession */
+    private $checkoutSession;
 
     /** @var RedirectFactory */
     private $redirectFactory;
 
     public function __construct(
         OrderBlocker $orderBlocker,
-        CustomerSession $customerSession,
+        CheckoutSession $checkoutSession,
         RedirectFactory $redirectFactory
     ) {
         $this->orderBlocker = $orderBlocker;
-        $this->customerSession = $customerSession;
+        $this->checkoutSession = $checkoutSession;
         $this->redirectFactory = $redirectFactory;
     }
 
+    /** @var string|null Memo for this request: both links of the cart page ask */
+    private $reason = null;
+
     /**
-     * @return string '' or the sentence for the signed-in customer
+     * @return string '' or the sentence for this visitor's cart: their own reason, or one of a ConfigBox
+     *                product in it (guests too - they count as ConfigBox's default customer group)
      */
     private function reason(): string
     {
-        return $this->customerSession->isLoggedIn() ? $this->orderBlocker->reasonFor($this->customerSession->getCustomerId()) : '';
+        if ($this->reason === null) {
+            $this->reason = $this->orderBlocker->reasonForShopCart($this->checkoutSession->getQuote());
+        }
+
+        return $this->reason;
     }
 
     /**

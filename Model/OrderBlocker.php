@@ -39,11 +39,24 @@ class OrderBlocker
     /** @var CartRegistry */
     private $punchoutCarts;
 
-    public function __construct(LoggerInterface $logger, ComponentBoot $boot, CartRegistry $punchoutCarts)
-    {
+    /** @var BuyingOptions */
+    private $buyingOptions;
+
+    /** @var Prepare */
+    private $prepare;
+
+    public function __construct(
+        LoggerInterface $logger,
+        ComponentBoot $boot,
+        CartRegistry $punchoutCarts,
+        BuyingOptions $buyingOptions,
+        Prepare $prepare
+    ) {
         $this->logger = $logger;
         $this->boot = $boot;
         $this->punchoutCarts = $punchoutCarts;
+        $this->buyingOptions = $buyingOptions;
+        $this->prepare = $prepare;
     }
 
     /**
@@ -64,7 +77,49 @@ class OrderBlocker
             return $this->boot->ensure('a translation') ? (string) \KText::_('PUNCHOUT_NO_CHECKOUT', $sentence) : $sentence;
         }
 
-        return $this->reasonFor($cart->getCustomerId());
+        return $this->reasonForShopCart($cart);
+    }
+
+    /**
+     * reasonForCart() without the PunchOut case, for the cart page and the checkout page: a PunchOut cart
+     * has its own way out there (Plugin\Checkout\PunchoutCartExit).
+     *
+     * @param \Magento\Quote\Model\Quote|null $cart
+     * @return string '' or the sentence to show
+     */
+    public function reasonForShopCart($cart): string
+    {
+        if (!$cart) {
+            return '';
+        }
+
+        $reason = $this->reasonFor($cart->getCustomerId());
+
+        return $reason !== '' ? $reason : $this->reasonForConfiguredItems($cart);
+    }
+
+    /**
+     * @param \Magento\Quote\Model\Quote $cart
+     * @return string The first ConfigBox product's reason its customer may not order it, '' for none
+     */
+    protected function reasonForConfiguredItems($cart): string
+    {
+        if (self::$placingAcceptedQuote) {
+            return '';
+        }
+
+        foreach ($cart->getAllVisibleItems() as $item) {
+            $cbProductId = (int) $this->prepare->getCbProductId($item->getProductId());
+            if ($cbProductId <= 0) {
+                continue;
+            }
+            $buying = $this->buyingOptions->forProduct($cbProductId, (int) $cart->getCustomerId());
+            if (!$buying->mayOrder) {
+                return (string) $buying->orderBlocker;
+            }
+        }
+
+        return '';
     }
 
     /**

@@ -84,7 +84,7 @@ class Wishlist
             ->load($productId);
 
         if ($request instanceof DataObject) {
-            $this->_applier->apply($product, $request);
+            $this->_applier->apply($product, $request, null, false);
         }
 
         return [$product, $request, $forciblySetQty];

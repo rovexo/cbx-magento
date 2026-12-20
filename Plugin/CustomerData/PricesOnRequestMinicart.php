@@ -2,12 +2,14 @@
 namespace Rovexo\Cbx\Plugin\CustomerData;
 
 use Magento\Checkout\CustomerData\Cart;
+use Rovexo\Cbx\Model\Prepare;
 use Rovexo\Cbx\Model\PricesOnRequest;
 
 /**
  * The mini cart (Magento's `cart` customer-data section) for a customer who may not see ConfigBox
- * prices: no figure for a ConfigBox line, and no subtotal while one is in the cart - the note stands
- * where the subtotal would. Plain Magento lines keep their prices.
+ * prices, or with a product whose "Show Prices" switch is off: no figure for such a line, and no
+ * subtotal while one is in the cart - the note (if any) stands where the subtotal would.
+ * Plain Magento lines keep their prices.
  *
  * @see PricesOnRequest
  */
@@ -16,9 +18,13 @@ class PricesOnRequestMinicart
     /** @var PricesOnRequest */
     private $gate;
 
-    public function __construct(PricesOnRequest $gate)
+    /** @var Prepare */
+    private $prepare;
+
+    public function __construct(PricesOnRequest $gate, Prepare $prepare)
     {
         $this->gate = $gate;
+        $this->prepare = $prepare;
     }
 
     /**
@@ -28,22 +34,22 @@ class PricesOnRequestMinicart
      */
     public function afterGetSectionData(Cart $subject, $result)
     {
-        if (!is_array($result) || empty($result['items']) || !is_array($result['items']) || !$this->gate->hidesPrices()) {
+        if (!is_array($result) || empty($result['items']) || !is_array($result['items'])) {
             return $result;
         }
 
-        $hasConfigboxLine = false;
+        $hidesALine = false;
 
         foreach ($result['items'] as $i => $item) {
-            if (!$this->isConfigboxLine($item)) {
+            if (!$this->isConfigboxLine($item) || !$this->hidesPricesOf($item)) {
                 continue;
             }
-            $hasConfigboxLine = true;
+            $hidesALine = true;
             $result['items'][$i]['product_price'] = '';
             $result['items'][$i]['product_price_value'] = null;
         }
 
-        if ($hasConfigboxLine) {
+        if ($hidesALine) {
             $note = $this->gate->noteHtml();
             $result['subtotal'] = $note;
             $result['subtotal_incl_tax'] = $note;
@@ -52,6 +58,16 @@ class PricesOnRequestMinicart
         }
 
         return $result;
+    }
+
+    /**
+     * @param array $item A mini cart item of a ConfigBox product
+     * @return bool
+     */
+    private function hidesPricesOf(array $item): bool
+    {
+        return $this->gate->hidesPrices()
+            || $this->gate->hidesPricesOfConfigboxProduct((int) $this->prepare->getCbProductId((int) ($item['product_id'] ?? 0)));
     }
 
     /**

@@ -66,6 +66,7 @@
         <arguments>
             <argument name="commands" xsi:type="array">
                 <item name="configbox_cache_clear" xsi:type="object">Rovexo\Cbx\Console\ClearCacheCommand</item>
+                <item name="configbox_search_index" xsi:type="object">Rovexo\Cbx\Console\SearchIndexCommand</item>
                 <item name="configbox_charset" xsi:type="object">Rovexo\Cbx\Console\CharsetFixCommand</item>
                 <item name="configbox_secrets_rotate" xsi:type="object">Rovexo\Cbx\Console\SecretsRotateCommand</item>
                 <item name="configbox_migrate" xsi:type="object">Rovexo\Cbx\Console\MigrateCommand</item>
@@ -88,6 +89,7 @@
                 <item name="configbox_product_export" xsi:type="object">Rovexo\Cbx\Console\ProductExportCommand</item>
                 <item name="configbox_product_import" xsi:type="object">Rovexo\Cbx\Console\ProductImportCommand</item>
                 <item name="configbox_payments_poll" xsi:type="object">Rovexo\Cbx\Console\PaymentsPollCommand</item>
+                <item name="configbox_locator_geocode" xsi:type="object">Rovexo\Cbx\Console\LocatorGeocodeCommand</item>
                 <item name="configbox_strings_purge" xsi:type="object">Rovexo\Cbx\Console\StringsPurgeCommand</item>
                 <item name="configbox_custom" xsi:type="object">Rovexo\Cbx\Console\CustomCommand</item>
                 <item name="configbox_client_create" xsi:type="object">Rovexo\Cbx\Console\ClientCreateCommand</item>

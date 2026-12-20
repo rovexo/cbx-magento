@@ -89,7 +89,19 @@ class Configbox extends Template
             ob_start();
 
             // Execute the task
-            $controller->execute($task);
+            try {
+                $controller->execute($task);
+            } catch (Exception $e) {
+                // ConfigBox refuses a screen with a 403 and a text for the user. Any other error is Magento's.
+                if ($e->getCode() !== 403) {
+                    ob_end_clean();
+                    throw $e;
+                }
+                // In production mode Magento would show its general error page instead of the text.
+                ob_clean();
+                echo '<div class="message message-error error"><div>'
+                    . $this->escapeHtml($e->getMessage()) . '</div></div>';
+            }
 
             // Get the output so far in a variable
             $output = ob_get_clean();
@@ -112,6 +124,58 @@ class Configbox extends Template
         }
 
         return $this;
+    }
+
+    /**
+     * The title of ConfigBox's view, for Magento's header row. Its heading in the content is marked, so that
+     * the page does not show it twice (css/admin-page-title.css); js/admin-page-title.js does the same when
+     * ConfigBox exchanges the view without a page load. A heading with more than text in it (a badge) stays.
+     *
+     * Without a heading, the name of the screen's menu entry.
+     *
+     * @return string '' when there is neither
+     */
+    public function takeScreenTitle()
+    {
+        $title = '';
+        $this->output = preg_replace_callback(
+            '#<h1 class="cb-title">([^<]+)</h1>#',
+            function ($match) use (&$title) {
+                $title = trim(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                return ($title === '') ? $match[0]
+                    : '<h1 class="cb-title cbx-title-in-header">' . $match[1] . '</h1>';
+            },
+            (string)$this->output,
+            1
+        );
+        if ($title === '' && class_exists('ConfigboxAdminMenuHelper')) {
+            // The dashboard, the help and the setup assistant have no heading of their own: as the menu names them
+            try {
+                foreach (\ConfigboxAdminMenuHelper::getMenuSections() as $section) {
+                    $title = $title ?: $this->findMenuTitle($section['items'], KRequest::getKeyword('controller', ''));
+                }
+            } catch (\Throwable $e) {
+                $title = '';
+            }
+        }
+        return $title;
+    }
+
+    /**
+     * @param array[] $items      Menu items, see ConfigboxAdminMenuHelper
+     * @param string  $controller The controller on show
+     * @return string The title of the entry that leads to it, or ''
+     */
+    protected function findMenuTitle(array $items, $controller)
+    {
+        foreach ($items as $item) {
+            $found = ($item['type'] === 'link' && $controller !== '' && $item['controller'] === $controller)
+                ? $item['title'] : $this->findMenuTitle($item['children'], $controller);
+            if ($found !== '') {
+                return $found;
+            }
+        }
+        return '';
     }
 
     /**

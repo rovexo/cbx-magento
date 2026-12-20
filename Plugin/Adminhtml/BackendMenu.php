@@ -38,6 +38,12 @@ use Magento\Backend\Block\Menu;
  */
 class BackendMenu
 {
+    /** The group that ends the flyout's row (Martin, 2026-12-12). */
+    const GROUP_LAST = 'adminmaterials';
+
+    /** Groups that together have at most this many entries share one column. */
+    const STACK_MAX_ITEMS = 8;
+
     /**
      * The flyout of menu.xml's Rovexo_Cbx::configbox entry starts here.
      */
@@ -110,9 +116,12 @@ class BackendMenu
      * 1. the product tree, in a column of its own;
      * 2. every plain link, in the definition's order, in one column - a little room where a new section
      *    starts (Dashboard, Calculations, Product Transfer | API Tokens, Webhooks, Settings, Help);
-     * 3. every group in a column of its own, the shortest first, so the tallest (Materials) ends the row.
+     * 3. the groups, shortest first - and Materials last whatever its size (Martin, 2026-12-12: it used to
+     *    be the tallest and end the row by itself; Commerce outgrew it and pushed it off its place). Short
+     *    neighbours share a column (AI Assistant over Automation), so the row fits a laptop's width:
+     *    seven columns of a group each ran past 1,400 pixels and Commerce, the last one, was cut off.
      *
-     * Nothing here names an item: entries added through onConfigboxGetAdminMenu fall into place by kind.
+     * Only Materials is named; other entries added through onConfigboxGetAdminMenu fall into place by kind.
      *
      * @param array[] $sections See ConfigboxAdminMenuHelper::getMenuSections()
      *
@@ -134,7 +143,12 @@ class BackendMenu
                 if ($item['type'] === 'group') {
                     $html = $this->renderItem($item, 1);
                     if ($html !== '') {
-                        $groups[] = array('html' => $html, 'size' => count($item['children']), 'position' => count($groups));
+                        $groups[] = array(
+                            'html' => $html,
+                            'size' => count($item['children']),
+                            'position' => count($groups),
+                            'last' => (isset($item['id']) && $item['id'] === self::GROUP_LAST),
+                        );
                     }
                     continue;
                 }
@@ -149,17 +163,30 @@ class BackendMenu
             }
         }
 
-        // Shortest group first; equal sizes keep the definition's order.
+        // Shortest group first, Materials last; equal sizes keep the definition's order.
         usort($groups, function ($a, $b) {
-            return ($a['size'] <=> $b['size']) ?: ($a['position'] <=> $b['position']);
+            return ($a['last'] <=> $b['last']) ?: ($a['size'] <=> $b['size']) ?: ($a['position'] <=> $b['position']);
         });
+
+        // Neighbours that together stay short share a column.
+        $stacks = array();
+        foreach ($groups as $group) {
+            $last = count($stacks) - 1;
+            if ($last >= 0 && !$group['last'] && !$stacks[$last]['last']
+                && $stacks[$last]['size'] + $group['size'] <= self::STACK_MAX_ITEMS) {
+                $stacks[$last]['html'] .= $group['html'];
+                $stacks[$last]['size'] += $group['size'];
+                continue;
+            }
+            $stacks[] = $group;
+        }
 
         $columns = $treeColumn;
         if ($links !== '') {
             $columns .= '<li class="column cb-mage-menu-section cb-mage-menu-section-links"><ul role="menu">' . $links . '</ul></li>';
         }
-        foreach ($groups as $group) {
-            $columns .= '<li class="column cb-mage-menu-section cb-mage-menu-section-group"><ul role="menu">' . $group['html'] . '</ul></li>';
+        foreach ($stacks as $stack) {
+            $columns .= '<li class="column cb-mage-menu-section cb-mage-menu-section-group"><ul role="menu">' . $stack['html'] . '</ul></li>';
         }
 
         return $columns;

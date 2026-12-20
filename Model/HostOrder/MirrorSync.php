@@ -284,16 +284,23 @@ class MirrorSync
         $target->setRegion(null);
 
         if (!empty($snapshot['subdivision_code'])) {
-            $code = preg_replace('/^[A-Z]{2}-/', '', (string) $snapshot['subdivision_code']);
+            // ISO 3166-2 code: Magento keeps some countries' regions with the prefix (CZ-64), others without (US: AL)
+            $code = strtoupper((string) $snapshot['subdivision_code']);
             $region = $this->regionFactory->create()->loadByCode($code, $target->getCountryId());
+            $short = preg_replace('/^[A-Z]{2}-/', '', $code);
+            if (!$region->getId() && $short !== $code) {
+                $region = $this->regionFactory->create()->loadByCode($short, $target->getCountryId());
+            }
             if ($region->getId()) {
                 $target->setRegionId((int) $region->getId());
                 $target->setRegion((string) $region->getName());
             }
         }
 
-        if (!empty($snapshot['phone'])) {
-            $target->setTelephone((string) $snapshot['phone']);
+        // The number alone: Magento refuses an address whose phone number has letters in it ("ext. 12")
+        $phone = \ConfigboxPhoneHelper::getPlainNumber($snapshot['phone'] ?? '');
+        if ($phone !== '') {
+            $target->setTelephone($phone);
         }
     }
 

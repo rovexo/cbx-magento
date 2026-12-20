@@ -67,8 +67,9 @@ class CbPrice implements ObserverInterface
             return $this;
         }
 
-        // No figure for a customer who may not see ConfigBox prices (Model\PricesOnRequest).
-        if (\Magento\Framework\App\ObjectManager::getInstance()->get(\Rovexo\Cbx\Model\PricesOnRequest::class)->hidesPrices()) {
+        // No figure where this customer may not see the product's prices (Model\PricesOnRequest).
+        if (\Magento\Framework\App\ObjectManager::getInstance()->get(\Rovexo\Cbx\Model\PricesOnRequest::class)
+            ->hidesPricesOfConfigboxProduct((int) $this->_prepare->getCbProductId($product->getId()))) {
             return $this;
         }
 

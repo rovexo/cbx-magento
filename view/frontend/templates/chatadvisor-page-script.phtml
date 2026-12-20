@@ -1,0 +1,27 @@
+<?php
+/**
+ * The product advisor's page script, on every storefront page (ConfigboxChatAdvisorHelper::getPageScript()):
+ * Magento's own pages - categories, CMS pages, the cart - carry the advisor along where a visitor arrives
+ * through a link in one of its replies, or goes on with a conversation open. Pages that have the advisor
+ * already (the configurator) are left alone by the script itself. On the checkout and the account an open
+ * conversation alone is no reason to bring it. Nothing where the product finder is off.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer
+ */
+if (!class_exists('ConfigboxChatAdvisorHelper') || !isset($secureRenderer)) {
+    return;
+}
+
+$action = (string) $block->getRequest()->getFullActionName();
+$quietPage = (strpos($action, 'checkout_') === 0 || strpos($action, 'customer_') === 0 || strpos($action, 'multishipping_') === 0);
+
+try {
+    $js = (string) \ConfigboxChatAdvisorHelper::getPageScript(!$quietPage);
+} catch (\Throwable $e) {
+    $js = '';
+}
+
+if ($js !== '') {
+    echo /* @noEscape */ $secureRenderer->renderTag('script', [], $js, false);
+}

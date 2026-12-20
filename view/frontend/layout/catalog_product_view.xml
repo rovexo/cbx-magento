@@ -6,6 +6,14 @@
             <block class="Rovexo\Cbx\Block\Product\View\Options\Type\ConfigboxConfigurator" name="product.info.options.configbox" as="configbox" template="Rovexo_Cbx::product/view/options/type/configbox-configurator.phtml"/>
         </referenceBlock>
 
+        <!-- ConfigBox's buying part: "Add to a quote" and the sentence for somebody who may do neither. A child of
+             Magento's add-to-cart block for products with options (every ConfigBox product), so it stands right
+             under "Add to Cart". Move it with <move element="cbx.product.buying" .../> in a theme or module;
+             see the platform guide, "Moving CBX's buttons on the product page". -->
+        <referenceBlock name="product.info.addtocart.additional">
+            <block class="Rovexo\Cbx\Block\Product\View\Buying" name="cbx.product.buying" as="cbx_buying" before="-" template="Rovexo_Cbx::product/view/buying.phtml"/>
+        </referenceBlock>
+
         <referenceBlock name="product.info.media">
             <block before="-" class="Rovexo\Cbx\Block\Product\View\Renderer\Visualization" name="configbox.visualization" as="visualization" template="Rovexo_Cbx::product/view/renderer/visualization.phtml" />
         </referenceBlock>

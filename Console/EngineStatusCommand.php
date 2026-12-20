@@ -38,7 +38,7 @@ class EngineStatusCommand extends AbstractConfigboxCommand
         $this->setHelp(
             <<<'HELP'
 The <info>%command.name%</info> command says where the ConfigBox engine (rules, calculations,
-configurator, addon, shapediver) comes from on this install:
+configurator, addon) comes from on this install:
 
   - the vocabulary SET this checkout selects (protected_files, protected_files_cb4 or
     protected_files_cb4_objects), decided from helpers/cache.php and the classes present

@@ -24,13 +24,17 @@
     </type>
     <!--
         Prices on request: a customer whose ConfigBox prices are given in a quote (or whose group may not
-        see prices) sees no figure for a ConfigBox product. Model\PricesOnRequest is the one gate.
+        see prices) sees no figure for a ConfigBox product, and nobody sees one for a product whose "Show
+        Prices" switch is off. Model\PricesOnRequest is the one gate.
     -->
     <type name="Magento\Framework\Pricing\Render">
         <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\Pricing\PricesOnRequestRender"/>
     </type>
     <type name="Magento\Catalog\Block\Product\View">
         <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\Catalog\PricesOnRequestJsonConfig"/>
+    </type>
+    <type name="Magento\Catalog\Ui\DataProvider\Product\ProductRenderCollectorComposite">
+        <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\Catalog\PricesOnRequestProductRender"/>
     </type>
     <type name="Magento\Checkout\CustomerData\Cart">
         <plugin name="rovexo_cbx_prices_on_request" type="Rovexo\Cbx\Plugin\CustomerData\PricesOnRequestMinicart"/>
@@ -67,5 +71,10 @@
                 <item name="rovexo_cbx_sign_in" xsi:type="object">Rovexo\Cbx\Model\Checkout\SignInConfigProvider</item>
             </argument>
         </arguments>
+    </type>
+    <!-- "generator" in the head of pages that show ConfigBox. Before Magento's page cache plugins (no sortOrder: 0),
+         which store the page as it is then. -->
+    <type name="Magento\Framework\View\Result\Page">
+        <plugin name="rovexo_cbx_generator_tag" type="Rovexo\Cbx\Plugin\Result\GeneratorTag" sortOrder="-10"/>
     </type>
 </config>
