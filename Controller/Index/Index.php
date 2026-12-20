@@ -98,6 +98,12 @@ class Index extends Action
             // layout/configbox_index_index.xml holds the block; it is not cacheable, which keeps the
             // whole page out of the full page cache (a one-time token page, a signed-in area).
             $output = $this->getOutput();
+            // Magento sends the page with the status of its own response, which is 200 unless told otherwise:
+            // a page ConfigBox says is gone (410) or not there (404) has to be passed on.
+            $status = (int) http_response_code();
+            if ($status >= 400) {
+                $this->getResponse()->setHttpResponseCode($status);
+            }
             $this->shareFormKeyWithCookie();
             $this->_view->loadLayout();
             $block = $this->_view->getLayout()->getBlock('configbox.view');
