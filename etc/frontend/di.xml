@@ -89,4 +89,25 @@
     <type name="Magento\Checkout\Block\Registration">
         <plugin name="rovexo_cbx_silent_account" type="Rovexo\Cbx\Plugin\Checkout\RegistrationAfterSilentAccount"/>
     </type>
+    <!-- A ConfigBox message with markup (a link to the record it is about): KenedoPlatformMagento2::sendSystemMessage()
+         adds it as a complex message, rendered by view/base/templates/messages/text.phtml, which keeps links and simple
+         emphasis and escapes the rest. Plain messages stay Magento's plain, escaped ones.
+         Here per area, not in etc/di.xml: an area's configurationsMap (Magento_Theme's, Magento_Checkout's) replaces
+         the global argument whole. -->
+    <type name="Magento\Framework\View\Element\Message\MessageConfigurationsPool">
+        <arguments>
+            <argument name="configurationsMap" xsi:type="array">
+                <item name="configboxText" xsi:type="array">
+                    <item name="renderer" xsi:type="const">\Magento\Framework\View\Element\Message\Renderer\BlockRenderer::CODE</item>
+                    <item name="data" xsi:type="array">
+                        <item name="template" xsi:type="string">Rovexo_Cbx::messages/text.phtml</item>
+                    </item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- An open product builder's pages are not cacheable (Model\Builder\Presence). -->
+    <type name="Magento\Framework\View\Layout">
+        <plugin name="rovexo_cbx_builder_not_cacheable" type="Rovexo\Cbx\Plugin\Layout\BuilderNotCacheable"/>
+    </type>
 </config>

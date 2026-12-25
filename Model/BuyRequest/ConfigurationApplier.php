@@ -10,6 +10,7 @@ use KenedoModel;
 use Magento\Catalog\Model\Product;
 use Magento\Framework\DataObject;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Quote\Model\Quote;
 use Rovexo\Cbx\Model\BuyingOptions;
 use Rovexo\Cbx\Model\Prepare;
 
@@ -100,12 +101,14 @@ class ConfigurationApplier
      * @param int|null   $customerId The cart's Magento customer (0: not signed in); null for the session's
      * @param bool       $intoCart   false for the wish list: keeping a configuration is no order, so nothing is
      *                               refused there - moving it to the cart later comes through here again
+     * @param Quote|null $quote      The cart the product goes into, where known: a line of this cart that Magento
+     *                               adds again keeps its own position (see _resolvePositionId())
      *
      * @throws Exception
      *
      * @return void
      */
-    public function apply(Product $product, DataObject $request, ?int $customerId = null, bool $intoCart = true)
+    public function apply(Product $product, DataObject $request, ?int $customerId = null, bool $intoCart = true, ?Quote $quote = null)
     {
         if ($this->_suspended > 0) {
             return;
@@ -135,7 +138,7 @@ class ConfigurationApplier
             $optionId = $option->getId();
             $submitted = isset($requestData['options'][$optionId]) ? $requestData['options'][$optionId] : null;
 
-            $positionId = $this->_resolvePositionId($product, $submitted);
+            $positionId = $this->_resolvePositionId($product, $submitted, $quote, (int) $optionId);
             $configuration = ConfigboxConfiguration::getInstance($positionId);
 
             if ($intoCart) {
@@ -160,7 +163,53 @@ class ConfigurationApplier
 
             $request->setData($requestData);
 
-            KenedoModel::getModel('ConfigboxModelCartposition')->editPosition($positionId, ['finished' => 1]);
+            // Refused with its reason where ConfigBox says no: a product the product builder has not released (CBX 4.1)
+            try {
+                KenedoModel::getModel('ConfigboxModelCartposition')->editPosition($positionId, ['finished' => 1]);
+            } catch (\KenedoValidationException $e) {
+                throw new LocalizedException(new \Magento\Framework\Phrase($e->getMessage()), $e);
+            }
+        }
+    }
+
+    /**
+     * The option's stored value as ConfigBox has the line's configuration now: prices for the customer signed in, in
+     * the base currency, and the text of the answers that are still there. Null where there is nothing to bring up to
+     * date (an AI agent's order from a quote carries no position; a position that is gone).
+     *
+     * The shared position model is set to the line's position for the moment, because ConfigBox prices a position with
+     * the configuration of the model's current position, and is put back afterwards.
+     *
+     * @param Product $product    The line's product
+     * @param array   $configInfo The option's stored value
+     *
+     * @return array|null
+     */
+    public function refreshConfigInfo(Product $product, array $configInfo)
+    {
+        $positionId = (int) ($configInfo['position_id'] ?? 0);
+
+        if ($positionId === 0) {
+            return null;
+        }
+
+        $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
+        $previousId = $positionModel->getId();
+
+        try {
+            if (!$positionModel->setId($positionId, false) || !$positionModel->getPosition($positionId)) {
+                return null;
+            }
+            return $this->_buildConfigInfo($product, $positionId, ConfigboxConfiguration::getInstance($positionId));
+        } catch (\Throwable $e) {
+            \KLog::log('Bringing cart position ' . $positionId . ' of Magento\'s cart up to date failed: ' . $e->getMessage(), 'error');
+            return null;
+        } finally {
+            // Back to the position it had, without setId(): with no id that would look for one and might make it.
+            \Closure::bind(function ($id) {
+                $this->id = $id;
+                $this->forgetMemoizedData();
+            }, $positionModel, get_class($positionModel))($previousId);
         }
     }
 
@@ -180,14 +229,22 @@ class ConfigurationApplier
      * position instead: new, because the original belongs to a completed order and must not be
      * mutated.
      *
+     * A line that is ALREADY in the same cart is no replay either, whatever the session is bound to: Magento adds a
+     * cart's lines again when it saves the cart with their product options loaded (CartItemPersister ->
+     * Quote::updateItem -> addProduct), which happens when a customer signs in while the cart page's own requests
+     * are still running. Treated as a replay, the account's line came back as a COPY of its position (journey B08,
+     * under load, 2026-12-23).
+     *
      * @param Product     $product   Product being added
      * @param string|null $submitted Option value carried by the buy request, if any
+     * @param Quote|null  $quote     The cart it goes into, where known
+     * @param int         $optionId  The product's ConfigBox option
      *
      * @throws Exception
      *
      * @return int ConfigBox cart position id
      */
-    protected function _resolvePositionId(Product $product, $submitted)
+    protected function _resolvePositionId(Product $product, $submitted, ?Quote $quote = null, int $optionId = 0)
     {
         $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
         $sessionPositionId = $positionModel->getId();
@@ -202,6 +259,10 @@ class ConfigurationApplier
         // not a replay and must keep using the session position.
         $isReplay = $selections && $submittedPositionId != $sessionPositionId;
 
+        if ($isReplay && $submittedPositionId && $this->quoteHasPosition($quote, $optionId, (int) $submittedPositionId)) {
+            return (int) $submittedPositionId;
+        }
+
         if (!$isReplay && $sessionPositionId) {
             return $sessionPositionId;
         }
@@ -211,6 +272,38 @@ class ConfigurationApplier
             $this->_prepare->getCbProductId($product->getId()),
             $isReplay ? $selections : []
         );
+    }
+
+    /**
+     * Whether a line of this cart already carries this ConfigBox position in its option.
+     *
+     * @param Quote|null $quote      The cart
+     * @param int        $optionId   The product's ConfigBox option
+     * @param int        $positionId ConfigBox cart position id
+     *
+     * @return bool
+     */
+    protected function quoteHasPosition(?Quote $quote, int $optionId, int $positionId)
+    {
+        if ($quote === null || $optionId === 0 || $positionId === 0) {
+            return false;
+        }
+
+        foreach ($quote->getAllItems() as $item) {
+            if ($item->isDeleted()) {
+                continue;
+            }
+            $option = $item->getOptionByCode('option_' . $optionId);
+            if ($option === null) {
+                continue;
+            }
+            $value = json_decode((string) $option->getValue(), true);
+            if (is_array($value) && (int) ($value['position_id'] ?? 0) === $positionId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -484,6 +577,9 @@ class ConfigurationApplier
             'selections' => $selections,
             'totalNet' => $positionDetails->totalUnreducedNet / $quantity,
             'totalGross' => $positionDetails->totalUnreducedGross / $quantity,
+            // In the base currency, which is what Magento prices a line in (CbConfigurator::getOptionPrice()).
+            'baseTotalNet' => $positionDetails->baseTotalUnreducedNet / $quantity,
+            'baseTotalGross' => $positionDetails->baseTotalUnreducedGross / $quantity,
             'skus' => $skus,
             'formattedOptionValue' => implode(', ', $texts),
         ];

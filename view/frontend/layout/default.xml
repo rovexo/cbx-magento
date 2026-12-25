@@ -41,9 +41,23 @@
                 </arguments>
             </block>
         </referenceBlock>
+        <!-- Magento's "Skip to Content" is the page's skip link: ConfigBox adds none of its own beside it
+             (Block\Storefront\HostSkipLink, configbox/a11y). Remove this block to get ConfigBox's instead. -->
+        <referenceContainer name="after.body.start">
+            <block class="Rovexo\Cbx\Block\Storefront\HostSkipLink" name="rovexo-cbx-host-skip-link"/>
+        </referenceContainer>
         <!-- The product advisor follows a visitor onto Magento's own pages (templates/chatadvisor-page-script.phtml) -->
         <referenceContainer name="before.body.end">
             <block name="rovexo-cbx-chatadvisor-page-script" template="Rovexo_Cbx::chatadvisor-page-script.phtml"/>
+        </referenceContainer>
+        <!-- With Cookie Restriction Mode on, Magento's cookie notice answers ConfigBox's consent categories
+             (templates/cookie-consent.phtml, web/js/cookie-consent.js). -->
+        <referenceContainer name="before.body.end">
+            <block name="rovexo-cbx-cookie-consent" template="Rovexo_Cbx::cookie-consent.phtml">
+                <arguments>
+                    <argument name="cookie_consent" xsi:type="object">Rovexo\Cbx\ViewModel\CookieConsent</argument>
+                </arguments>
+            </block>
         </referenceContainer>
     </body>
 </page>

@@ -2,7 +2,28 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
     <!-- Staff who make an order for a customer in the admin decide for the store: the rule that a partner
          with prices on request orders nothing from the cart (Model\OrderBlocker) is not about them. -->
+    <!-- Staff see each ConfigBox line's configuration code on Magento's order, invoice and credit memo (Model\ConfigurationCode\LineCodes) -->
+    <type name="Magento\Sales\Block\Adminhtml\Items\Column\DefaultColumn">
+        <plugin name="rovexo_cbx_admin_configuration_code" type="Rovexo\Cbx\Plugin\Sales\AdminOrderItemConfigurationCode"/>
+    </type>
     <type name="Magento\Quote\Model\QuoteManagement">
         <plugin name="rovexo_cbx_order_blocker" disabled="true"/>
+    </type>
+    <!-- A ConfigBox message with markup (a link to the record it is about): KenedoPlatformMagento2::sendSystemMessage()
+         adds it as a complex message, rendered by view/base/templates/messages/text.phtml, which keeps links and simple
+         emphasis and escapes the rest. Plain messages stay Magento's plain, escaped ones.
+         Here per area, not in etc/di.xml: an area's configurationsMap (Magento_Theme's, Magento_Checkout's) replaces
+         the global argument whole. -->
+    <type name="Magento\Framework\View\Element\Message\MessageConfigurationsPool">
+        <arguments>
+            <argument name="configurationsMap" xsi:type="array">
+                <item name="configboxText" xsi:type="array">
+                    <item name="renderer" xsi:type="const">\Magento\Framework\View\Element\Message\Renderer\BlockRenderer::CODE</item>
+                    <item name="data" xsi:type="array">
+                        <item name="template" xsi:type="string">Rovexo_Cbx::messages/text.phtml</item>
+                    </item>
+                </item>
+            </argument>
+        </arguments>
     </type>
 </config>

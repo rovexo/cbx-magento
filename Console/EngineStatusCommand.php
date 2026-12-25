@@ -55,6 +55,10 @@ the plaintext sources runs them and misreads what the engine returns, and no dev
 (dev sites run the sources) - re-encode with build/encode-engine.sh before shipping. When this command
 refuses to boot with "has no <version> directory", the protected-files checkout on this machine is
 behind the component: pull it.
+
+Exit codes:
+  <info>0</info>  the bundles hold the engine this component is built for (or there is no record to compare)
+  <info>1</info>  the bundles do not match - re-encode before shipping; or the status could not be read
 HELP
         );
     }

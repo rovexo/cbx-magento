@@ -110,8 +110,11 @@ nothing is rewritten:
 Generated files are never hand-edited; the next run overwrites them and deletes anything that is no
 longer generated. Both output directories must be writable by the CLI user.
 
-Exit codes: <info>0</info> = generated (or, with <info>--check</info>, everything current); non-zero = a directory was not
-writable, or drift was found.
+Exit codes:
+  <info>0</info>  generated; with --check everything is current; --schema-drift always (it only reports)
+  <info>1</info>  --check found a missing, stale or orphaned file, a directory was not writable, --output-dir was
+     combined with --check, or a mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }

@@ -107,8 +107,11 @@ the Magento product.
 generated history, the fixed documents, people, requests, invitations and activity entries. It
 never removes a product, a customer group, a company or a manager.
 
-Exit codes: 0 = done (also when nothing had to change), 1 = refused, an unknown layer or section,
-or a section failed, 2 = done, but something was skipped (an account the host does not know).
+Exit codes:
+  <info>0</info>  done, also when nothing had to change
+  <info>1</info>  refused (the site is not marked as dev or demo), an unknown layer or section, a section failed,
+     no sample data on this install (a release package), or a mistyped option or a missing argument
+  <info>2</info>  done, but something was skipped (an account the host does not know)
 HELP
         );
     }

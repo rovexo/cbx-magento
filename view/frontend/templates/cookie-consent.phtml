@@ -1,0 +1,16 @@
+<?php
+/**
+ * Magento's cookie notice answers for ConfigBox: with Cookie Restriction Mode on, a visitor who allowed cookies there has
+ * agreed to ConfigBox's consent categories too (Rovexo_Cbx/js/cookie-consent). With the mode off nothing is printed: the
+ * store's own consent tool, or ConfigBox's setting "Wait for cookie consent", decides.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+/** @var \Rovexo\Cbx\ViewModel\CookieConsent $consent */
+$consent = $block->getData('cookie_consent');
+if (!$consent || !$consent->isRestrictionModeOn()) {
+    return;
+}
+?>
+<script type="text/x-magento-init"><?= /* @noEscape */ json_encode(['*' => ['Rovexo_Cbx/js/cookie-consent' => $consent->getOptions()]]) ?></script>

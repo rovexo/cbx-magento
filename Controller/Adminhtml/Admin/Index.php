@@ -6,6 +6,7 @@ namespace Rovexo\Cbx\Controller\Adminhtml\Admin;
 use Exception;
 use KRequest;
 use Magento\Backend\App\Action;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Controller\ResultInterface;
 use KenedoController;
@@ -26,11 +27,12 @@ class Index extends Action
 
     /**
      * Opens a ConfigBox screen from a link that has no secret key - the links in ConfigBox's mails
-     * (KenedoPlatformMagento2::getBackOfficeUrl(): a new account request, an agent order to approve).
+     * (KenedoPlatformMagento2::getBackOfficeUrl(): a new account request, an agent order to approve), the consent page
+     * an administrator's own Claude app opens, and the way into the product builder.
      *
      * Magento's admin URLs carry a key per admin session, which a mail cannot know; Magento sends a
      * request without a valid key to the start page. Here a signed-in admin's key-less GET that only
-     * DISPLAYS a screen (no task, or task=display) is redirected to the same screen with their own key,
+     * DISPLAYS a screen (see isKeylessDisplay()) is redirected to the same screen with their own key,
      * so the check then passes as usual. Everything else - a task, a POST, an XHR - goes through
      * Magento's own check unchanged; a GET that would change something still needs the key.
      *
@@ -39,21 +41,74 @@ class Index extends Action
     public function _processUrlKeys()
     {
         $request = $this->getRequest();
-        $displayOnly = in_array((string)$request->getParam('task', ''), ['', 'display'], true);
-        $isXhr = $request->getQuery('isAjax', false) || $request->getQuery('ajax', false)
-            || (string)$request->getParam('output_mode', '') === 'view_only';
 
-        if ($this->_auth->isLoggedIn() && !$request->isPost() && $displayOnly && !$isXhr
+        if ($this->_auth->isLoggedIn() && !$request->isPost() && $this->isKeylessDisplay()
             && $this->_backendUrl->useSecretKey() && !$this->_validateSecretKey()) {
-            $params = $request->getParams();
-            unset($params['key'], $params['form_key']);
-            $this->_actionFlag->set('', self::FLAG_NO_DISPATCH, true);
-            $this->_actionFlag->set('', self::FLAG_NO_POST_DISPATCH, true);
-            $this->_redirect('configbox/admin/index', $params);
+            $this->redirectToOwnKey();
             return false;
         }
 
         return parent::_processUrlKeys();
+    }
+
+    /**
+     * Back to the address asked for after Magento's sign-in. The sign-in form posts to the address it was shown at;
+     * with secret keys on, Magento's Authentication plugin then sends everybody to the start page, because the key in
+     * that address cannot be trusted. For a key-less display link that is the wrong place: the person came for that
+     * screen (a mail's record, the consent page of their own Claude app). So here, after a sign-in that worked, such
+     * a link goes to the same screen with the new session's key - as a signed-in admin's would in _processUrlKeys().
+     *
+     * @param RequestInterface $request
+     * @return ResponseInterface
+     */
+    public function dispatch(RequestInterface $request)
+    {
+        // The sign-in has just happened in Magento's Authentication plugin, which empties the form's `login` field
+        if ($request->isPost() && array_key_exists('login', (array)$request->getPostValue()) && $this->_auth->isLoggedIn()
+            && $this->isKeylessDisplay() && $this->_backendUrl->useSecretKey() && !$this->_validateSecretKey()) {
+            $this->redirectToOwnKey();
+            return $this->_response;
+        }
+
+        return parent::dispatch($request);
+    }
+
+    /**
+     * Whether this request only DISPLAYS a screen, so that a link without a key may lead there: no task, task=display,
+     * task=edit of an existing record (a mail names the quote to price), or the way into the product builder
+     * (adminbuilderassistant, task openBuilder - it only opens the builder for whoever is signed in, like the button).
+     *
+     * A screen loaded into the page (output_mode=view_only) counts too: the tab that follows an administrator's own
+     * Claude app loads the key-less addresses the app's tools make (they are made outside the admin area, see
+     * ConfigboxAdminAssistantHelper::getScreenUrl()), and the browser follows the redirect with the key on its own.
+     * Magento's own XHRs (isAjax, ajax) are not ConfigBox screens and keep Magento's answer.
+     *
+     * @return bool
+     */
+    protected function isKeylessDisplay()
+    {
+        $request = $this->getRequest();
+        $task = (string)$request->getParam('task', '');
+        $displayOnly = in_array($task, ['', 'display'], true)
+            || ($task === 'edit' && (int)$request->getParam('id', 0) > 0)
+            || ($task === 'openBuilder' && (string)$request->getParam('controller', '') === 'adminbuilderassistant');
+        $isMagentoXhr = $request->getQuery('isAjax', false) || $request->getQuery('ajax', false);
+
+        return $displayOnly && !$isMagentoXhr;
+    }
+
+    /**
+     * The same screen again, with this session's key: the link's own parameters, without the sign-in form's.
+     *
+     * @return void
+     */
+    protected function redirectToOwnKey()
+    {
+        $params = $this->getRequest()->getParams();
+        unset($params['key'], $params['form_key'], $params['login']);
+        $this->_actionFlag->set('', self::FLAG_NO_DISPATCH, true);
+        $this->_actionFlag->set('', self::FLAG_NO_POST_DISPATCH, true);
+        $this->_redirect('configbox/admin/index', $params);
     }
 
     /**

@@ -188,6 +188,7 @@ class SessionCart
             $configuration = $configurations[$index];
             $positionId = $this->applier->createPositionWith($cbCartId, (int) $configuration['prod_id'], (array) $configuration['selections']);
             $positionModel->editPosition($positionId, ['quantity' => (int) $item->getQty(), 'finished' => 1]);
+            $this->keepConfigurationCode($positionId, $configuration, (int) $item->getQty());
 
             // What Magento charges, without tax (a discount on prices entered with tax has tax in it) - and
             // without the group's discount, which goes along on its own.
@@ -222,11 +223,48 @@ class SessionCart
     }
 
     /**
+     * The copy takes over the configuration code of the position the line was made from (a PunchOut line reopened from
+     * an order message keeps its code there): the same configuration keeps its code, and a register gives out no second
+     * number. ConfigBox decides whether the code still fits (ConfigboxConfigurationCodes::takeOverFromLine(), component
+     * 4.1.0); older components have no codes and nothing happens.
+     *
+     * @param int   $positionId    The new ConfigBox position
+     * @param array $configuration The line's ConfigBox option value
+     * @param int   $quantity      The line's quantity
+     *
+     * @return void
+     */
+    protected function keepConfigurationCode($positionId, array $configuration, $quantity)
+    {
+        $sourceId = (int) ($configuration['position_id'] ?? 0);
+
+        if ($sourceId === 0 || !is_callable(['ConfigboxConfigurationCodes', 'takeOverFromLine'])) {
+            return;
+        }
+
+        $db = \KenedoPlatform::getDb();
+        $db->setPreparedQuery("SELECT `configuration_code` FROM `#__configbox_cart_positions` WHERE `id` = :id", ['id' => $sourceId]);
+        $code = (string) $db->loadResult();
+
+        if ($code === '') {
+            return;
+        }
+
+        $line = (object) [
+            'product_id' => (int) $configuration['prod_id'],
+            'quantity' => (int) $quantity,
+            'configuration_code' => $code,
+        ];
+        \ConfigboxConfigurationCodes::takeOverFromLine((int) $positionId, $line, array_map('strval', (array) $configuration['selections']));
+    }
+
+    /**
      * The ConfigBox configuration a cart line carries.
      *
      * @param Item $item
      *
-     * @return array prod_id and selections, as ConfigurationApplier stored them
+     * @return array prod_id, selections and position_id (the position the line points at, 0 for none), as
+     *               ConfigurationApplier stored them
      *
      * @throws KenedoValidationException
      */
@@ -254,7 +292,12 @@ class SessionCart
             ));
         }
 
-        return ['prod_id' => $configuration['prod_id'], 'selections' => $configuration['selections'] ?? []];
+        return [
+            'prod_id' => $configuration['prod_id'],
+            'selections' => $configuration['selections'] ?? [],
+            // keepConfigurationCode() takes the code over from it
+            'position_id' => (int) ($configuration['position_id'] ?? 0),
+        ];
     }
 
     /**

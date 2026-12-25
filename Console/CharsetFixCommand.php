@@ -57,8 +57,10 @@ Why: utf8mb4 stores the full range of Unicode (utf8mb3 cannot hold 4-byte charac
 collation across all ConfigBox tables avoids "illegal mix of collations" errors in queries that join
 them. This is the CLI equivalent of the ConfigBox dashboard's "Database Character Set" fixer page.
 
-Exit codes: <info>0</info> = converted or nothing to do; non-zero = a conversion failed, or (with
-<info>--status</info>) non-conforming tables were found.
+Exit codes:
+  <info>0</info>  converted, or every table was already right (with --status: every table is right)
+  <info>1</info>  a conversion failed, with --status at least one table is not on the recommended set, or a
+     mistyped option or a missing argument
 HELP
         );
     }

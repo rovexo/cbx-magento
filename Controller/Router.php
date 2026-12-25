@@ -101,11 +101,41 @@ class Router implements RouterInterface
             return $base + ['controller' => 'oauth', 'task' => 'prMetadata'];
         }
 
+        // The back office is an OAuth resource of its own: administrators' own Claude apps
+        // (ConfigboxAssistantApp). Its metadata where RFC 9728 puts it, and - for a client that inserts
+        // the resource path after the authorization-server document too - the same server document.
+        if (preg_match('#^/\.well-known/oauth-protected-resource/cbx-api/backoffice/mcp$#', $path)) {
+            return $base + ['controller' => 'oauth', 'task' => 'backOfficePrMetadata'];
+        }
+        if (preg_match('#^/\.well-known/oauth-authorization-server/cbx-api/backoffice/mcp$#', $path)) {
+            return $base + ['controller' => 'oauth', 'task' => 'asMetadata'];
+        }
+
+        // The back office's MCP endpoint, its metadata (what its 401 names) and the upload address of
+        // the tool get_upload_address. Named one by one, as PunchOut's: each authenticates itself (the
+        // app's bearer token, the address's secret), and no other back-office task may ride the CSRF
+        // exemption of the API action. Matched before the generic MCP and v1 branches.
+        if (preg_match('#^/cbx-api/backoffice/(mcp|metadata|upload)$#', $path, $m)) {
+            return $base + ['controller' => 'backoffice', 'task' => $m[1]];
+        }
+
         // The MCP endpoint is a SIBLING of the versioned API, not a child: it carries no URL version
         // because MCP versions itself in-band, and because this exact URL is every issued token's
         // audience. Matched before the v1 branch so nothing under /cbx-api/v1/ can reach it.
         if (preg_match('#^/cbx-api/mcp$#', $path)) {
             return $base + ['controller' => 'apiv1', 'task' => 'mcp'];
+        }
+
+        // Google's way back after the sign-in on the screen "Google set-up" (ConfigboxGoogleSetup::getRedirectUri()). Public:
+        // the one-time state, bound to a cookie of the browser that started, lets only that browser in.
+        if ($path === '/cbx-api/googlesetup/callback') {
+            return $base + ['controller' => 'googlesetup', 'task' => 'callback'];
+        }
+
+        // A configuration's short link (ConfigboxConfigurationLinks::getShortUrl(), controller c): leads to the product page
+        // with the code after the #. Without it the link would be the endpoint address, with the visitor's form key in it.
+        if (preg_match('#^/cbx-api/c/([A-Za-z0-9]{1,32})$#', $path, $m)) {
+            return $base + ['controller' => 'c', 'task' => strtolower($m[1])];
         }
 
         // The OAuth authorization-server endpoints: authorize, login, consent, token, register.

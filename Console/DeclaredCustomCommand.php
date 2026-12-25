@@ -63,9 +63,14 @@ class DeclaredCustomCommand extends AbstractConfigboxCommand
             $help = $help === '' ? $usage : $usage . "\n\n" . $help;
         }
 
-        if ($help !== '') {
-            $this->setHelp($help);
-        }
+        // The exit codes are the wrapper's, not the definition's: whatever the site writes, a cron job
+        // or deploy script reads the same contract as on every stock command.
+        $exitCodes = "Exit codes:\n"
+            . "  <info>0</info>  the command succeeded\n"
+            . "  <info>1</info>  it stopped with an error, or a missing argument\n"
+            . "  <info>other</info>  any other code is the command's own";
+
+        $this->setHelp($help === '' ? $exitCodes : $help . "\n\n" . $exitCodes);
 
         // The callback owns its option vocabulary; it cannot be declared here.
         $this->ignoreValidationErrors();

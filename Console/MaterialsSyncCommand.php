@@ -56,6 +56,12 @@ delivers the same part number.
   <info>php %command.full_name%</info>                          the schedule
   <info>php %command.full_name% --source=3</info>               one source, every part
   <info>php %command.full_name% --source=3 --mode=incremental</info>
+
+Exit codes:
+  <info>0</info>  every source imported, or there is no active source
+  <info>1</info>  a source failed (its record and the log carry the error), --source or --mode is wrong, or a
+     mistyped option or a missing argument
+  <info>2</info>  Bill of materials is not part of the CBX licence (one stderr line addon_required: bom)
 HELP
         );
     }

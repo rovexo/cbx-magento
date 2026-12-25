@@ -1,0 +1,9 @@
+<?php
+/**
+ * A ConfigBox message that carries markup (KenedoPlatformMagento2::sendSystemMessage(), identifier configboxText):
+ * links and simple emphasis stay, everything else is escaped. Override it in a theme like any module template.
+ *
+ * @var \Magento\Framework\View\Element\Template $block
+ */
+?>
+<?= $block->escapeHtml((string) $block->getData('text'), ['a', 'b', 'strong', 'em', 'i', 'br', 'span']) ?>

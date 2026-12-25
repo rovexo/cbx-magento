@@ -41,7 +41,7 @@ bound to the site's address:
   <info>HTTP_HOST=shop.example.com bin/magento %command.name% --force</info>
 
 Exit codes:
-  <info>0</info>  checked, or not due
+  <info>0</info>  checked, not due, or not ready yet (NOT_READY - nothing was sent)
   <info>1</info>  the check failed (the stored entitlement keeps applying)
 HELP
         );
@@ -55,6 +55,13 @@ HELP
         $io->title('CBX — Licence check');
 
         $result = \ConfigboxCliHelper::refreshLicence((bool) $input->getOption('force'));
+
+        // Not ready (no licence key yet) is no failed check - cron must not fail on a fresh install. As on Joomla.
+        if ($result['code'] === 'NOT_READY') {
+            $io->warning($result['code'] . ': ' . $result['message']);
+
+            return Command::SUCCESS;
+        }
 
         if (!$result['ok']) {
             $io->error($result['code'] . ': ' . $result['message']);

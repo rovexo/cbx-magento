@@ -68,8 +68,10 @@ setting would remove.
   <info>php %command.full_name% --days=30</info>                 keep the last 30 days, this once
   <info>php %command.full_name% --days=0 --detail-days=7</info>  keep everything but the finest entries past a week
 
-Exit codes: 0 = done (also when there was nothing to remove), 1 = an option was not a whole number
-of days or the entries could not be removed.
+Exit codes:
+  <info>0</info>  done, also when there was nothing to remove and with --dry-run
+  <info>1</info>  --days or --detail-days is not a whole number, the entries could not be removed, or a mistyped
+     option or a missing argument
 HELP
         );
     }

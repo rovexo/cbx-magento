@@ -8,14 +8,19 @@ use Magento\Customer\Block\Account\SortLink;
  * for the authenticator app, backup codes and passkeys - ConfigboxAccountSecurity::getPageUrl(), the
  * partner or customer area's Security tab for their members, else the page of its own.
  *
- * Shown only while account security is available on this store (the module's sign-in guard is installed
- * and the store offers it, ConfigboxAccountSecurity::isAvailable()). Nothing is shown when ConfigBox cannot
- * answer: an account page must not fail over a link.
+ * Shown whenever ConfigBox offers its Account page (ConfigboxAccountSecurity::isAccountPageOffered(), always
+ * unless a customization says otherwise): it carries "Your data", the GDPR data download, on every store, and
+ * the second sign-in step and passkeys where ConfigboxAccountSecurity::isAvailable(). Without those the link
+ * reads "Your data" instead of the layout's "Account security". Nothing is shown when ConfigBox cannot answer:
+ * an account page must not fail over a link.
  */
 class SecurityLink extends SortLink
 {
     /** @var string|null */
-    private $configboxUrl;
+    protected $configboxUrl;
+
+    /** @var bool */
+    protected $securityAvailable = false;
 
     /**
      * @return string
@@ -23,6 +28,15 @@ class SecurityLink extends SortLink
     public function getHref()
     {
         return (string) $this->getConfigboxUrl();
+    }
+
+    /**
+     * @return \Magento\Framework\Phrase|string
+     */
+    public function getLabel()
+    {
+        $this->getConfigboxUrl();
+        return $this->securityAvailable ? parent::getLabel() : __('Your data');
     }
 
     /**
@@ -37,9 +51,9 @@ class SecurityLink extends SortLink
     }
 
     /**
-     * @return string '' while account security is not available
+     * @return string '' while ConfigBox offers no Account page
      */
-    private function getConfigboxUrl(): string
+    protected function getConfigboxUrl(): string
     {
         if ($this->configboxUrl !== null) {
             return $this->configboxUrl;
@@ -48,8 +62,9 @@ class SecurityLink extends SortLink
         $this->configboxUrl = '';
 
         try {
-            if (class_exists('ConfigboxAccountSecurity') && \ConfigboxAccountSecurity::isAvailable()) {
+            if (class_exists('ConfigboxAccountSecurity') && \ConfigboxAccountSecurity::isAccountPageOffered()) {
                 $this->configboxUrl = (string) \ConfigboxAccountSecurity::getPageUrl();
+                $this->securityAvailable = (bool) \ConfigboxAccountSecurity::isAvailable();
             }
         } catch (\Throwable $e) {
             $this->_logger->error('ConfigBox: no Account security link - ' . $e->getMessage());

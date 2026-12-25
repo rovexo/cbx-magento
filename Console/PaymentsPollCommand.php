@@ -45,6 +45,10 @@ run it from cron:
 
 Providers without polling support are skipped (their webhook or the admin ledger remains the path).
 Every outcome is amount-verified and recorded on the payment's timeline like any other channel.
+
+Exit codes:
+  <info>0</info>  the payments were asked about, also when none was due
+  <info>1</info>  the sweep failed, or a mistyped option or a missing argument
 HELP
         );
     }

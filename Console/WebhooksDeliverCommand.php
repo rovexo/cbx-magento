@@ -56,6 +56,12 @@ near-immediate and retries prompt.
   <info>php %command.full_name%</info>              what is due
   <info>php %command.full_name% --now</info>        everything pending or failed, at once
   <info>php %command.full_name% --test=3</info>     the test event to webhook 3
+
+Exit codes:
+  <info>0</info>  the pass ran - failed deliveries are retried on their schedule; with --test the receiver took
+     it
+  <info>1</info>  with --test the receiver refused or did not answer, an unknown webhook, --test or --limit is
+     not a number, or a mistyped option or a missing argument
 HELP
         );
     }

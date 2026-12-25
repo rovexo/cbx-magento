@@ -55,6 +55,11 @@ nothing.
 Only editable settings can be set (scalar string/boolean/dropdown/join, or translatable). Layout,
 sub-listing, multi-select, file and hidden settings are rejected — run
 <info>configbox:config:list</info> to see which settings are editable.
+
+Exit codes:
+  <info>0</info>  the setting is saved
+  <info>1</info>  there is no such setting, it cannot be set from the CLI, or the value did not pass the check -
+     nothing was changed; or a mistyped option or a missing argument
 HELP
         );
     }

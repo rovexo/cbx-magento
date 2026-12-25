@@ -118,6 +118,12 @@ after you have forgotten which machine holds it. <info>--expires="+90 days"</inf
 
 Related: <info>configbox:token:scopes</info> explains the vocabulary, <info>configbox:token:list</info> shows what exists,
 <info>configbox:token:revoke</info> turns one off. The same token works at /cbx-api/v1/... and at POST /cbx-api/mcp.
+
+Exit codes:
+  <info>0</info>  issued; the key is the last line of the output
+  <info>1</info>  an unknown scope or preset, an expiry that is not a date, a storefront scope without
+     --for-customer, or a mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }
@@ -160,6 +166,7 @@ HELP
             $forCustomer = (int) $input->getOption('for-customer');
 
             $minted = \ConfigboxApiTokenHelper::mint($name, $scopes, $expires, $forCustomer, $input->getOption('order-limit'));
+            \ConfigboxApiTokenHelper::recordMaker($minted['id'], \ConfigboxApiTokenHelper::CREATED_VIA_CLI);
         } catch (\Throwable $e) {
             $io->error('Could not mint the token: ' . $e->getMessage());
 

@@ -127,10 +127,10 @@ in the package (down to the record), what state this install is in now, and wher
 import one transaction each, so a package that fails on its third product has left two behind — and it says
 so.
 
-Exit codes: <info>0</info> imported (or a clean --dry-run), <info>1</info> refused or failed.
-
-Related: <info>configbox:product:export</info> writes a package. The Product Transfer admin screen does the same job
-with the findings on screen and a tick per warning.
+Exit codes:
+  <info>0</info>  imported, a --dry-run without blockers, or you answered no at the prompt
+  <info>1</info>  no such file, an unknown --mode, a blocker, warnings in a non-interactive run without --force,
+     or the import failed; or a mistyped option or a missing argument
 HELP
         );
     }
@@ -247,6 +247,12 @@ HELP
         foreach ($imported as $entry) {
             $io->text('  imported ' . $entry['label'] . ' as product ' . $entry['productId']
                 . ($entry['removedCount'] ? ' (' . $entry['removedCount'] . ' record(s) removed)' : ''));
+
+            // No tax class came with it: the store's default one, or that there is none
+            // (ConfigboxProductTransferImportHelper::applyDefaultTaxClass())
+            if ($entry['taxNote'] !== '') {
+                $io->text('    ' . $entry['taxNote']);
+            }
         }
 
         $io->success(count($imported) . ' product(s) imported.');

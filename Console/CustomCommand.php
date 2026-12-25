@@ -58,6 +58,12 @@ they are not declared here and Magento does not validate them.
 
 A broken commands file breaks ONLY this command — the stock suite, including
 <comment>configbox:migrate</comment>, keeps working. Exit codes are passed through for cron and deploy scripts.
+
+Exit codes:
+  <info>0</info>  the custom command succeeded, or the list is printed
+  <info>1</info>  the commands file could not be loaded, there is no such custom command, or it stopped with an
+     error
+  <info>other</info>  any other code is the custom command's own
 HELP
         );
 

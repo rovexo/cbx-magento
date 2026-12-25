@@ -1,6 +1,7 @@
 <?php
 namespace Rovexo\Cbx\Observer;
 
+use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
@@ -19,8 +20,11 @@ use Rovexo\Cbx\Model\PricesOnRequest;
  * Runs after InitKenedo (global, the same event), which binds ConfigBox's session to the signed-in
  * customer - the gate needs to know who that is.
  *
- * A guest's first request has no vary cookie and gets the default page. So when the STORE's mode
- * switches to on_request, flush the full-page cache once (bin/magento cache:clean full_page).
+ * A guest's first request has no vary cookie and is looked up under the key without any vary. So a visitor who
+ * is not signed in takes their own value as the default (all guests of a store view share it, from the store's
+ * settings): a store that hides prices from guests still serves them cached pages without a cookie. Signed-in
+ * customers keep the default 0, as their vary carries their customer group anyway. When the STORE's mode
+ * switches to or from on_request, clean the full-page cache once (bin/magento cache:clean full_page).
  */
 class PricesOnRequestContext implements ObserverInterface
 {
@@ -32,14 +36,20 @@ class PricesOnRequestContext implements ObserverInterface
     /** @var HttpContext */
     private $httpContext;
 
-    public function __construct(PricesOnRequest $gate, HttpContext $httpContext)
+    /** @var CustomerSession */
+    private $customerSession;
+
+    public function __construct(PricesOnRequest $gate, HttpContext $httpContext, CustomerSession $customerSession)
     {
         $this->gate = $gate;
         $this->httpContext = $httpContext;
+        $this->customerSession = $customerSession;
     }
 
     public function execute(Observer $observer)
     {
-        $this->httpContext->setValue(self::CONTEXT_KEY, $this->gate->hidesPrices() ? 1 : 0, 0);
+        $value = $this->gate->hidesPrices() ? 1 : 0;
+
+        $this->httpContext->setValue(self::CONTEXT_KEY, $value, $this->customerSession->isLoggedIn() ? 0 : $value);
     }
 }

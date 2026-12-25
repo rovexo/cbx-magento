@@ -49,6 +49,10 @@ is scriptable).
   <info>bin/magento %command.name% blocktitle_cart --language=de-DE</info>
 
 Use <info>configbox:config:list</info> to see the available settings and which are editable.
+
+Exit codes:
+  <info>0</info>  the value is printed (an empty line for an empty value)
+  <info>1</info>  there is no such setting or it cannot be read, or a mistyped option or a missing argument
 HELP
         );
     }

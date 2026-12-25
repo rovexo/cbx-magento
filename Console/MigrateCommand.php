@@ -70,8 +70,10 @@ When a script fails, this command prints the failing script, the exception chain
 migration log (<comment>var/log/configbox/configbox_upgrade_errors.log</comment>). Add <info>-v</info> for
 the full stack trace.
 
-Exit codes: <info>0</info> = applied or nothing pending; non-zero = a script failed, updates are frozen, another
-process holds the update lock, or (with <info>--status</info>) work is outstanding — so deploy scripts can gate on it.
+Exit codes:
+  <info>0</info>  applied, or nothing was pending (with --status: nothing is pending)
+  <info>1</info>  a script failed, updates are frozen, another process holds the update lock, with --status
+     something is pending or frozen, or a mistyped option or a missing argument
 HELP
         );
     }

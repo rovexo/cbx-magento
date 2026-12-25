@@ -52,6 +52,10 @@ known owner an orphan cannot be identified.
 
   <info>bin/magento %command.name% --status</info>   report what would be removed
   <info>bin/magento %command.name%</info>            remove it
+
+Exit codes:
+  <info>0</info>  done, also when there was nothing to remove and with --status (which only reports)
+  <info>1</info>  A mistyped option or a missing argument
 HELP
         );
     }

@@ -134,8 +134,19 @@ class Index extends Action
             } catch (\Exception $e) {
                 ob_end_clean();
                 // "Task not found." stays ConfigBox's own answer (the shared dispatcher treats it apart too).
-                if ((int) $e->getCode() === 404 && strpos($e->getMessage(), 'Task not found.') !== 0) {
+                $status = (int) $e->getCode();
+                // A call (view_only: every XHR and /cbx-api/) gets any refusal as problem+json with its status, as the
+                // shared dispatcher answers on the other platforms (an unknown task, a record that is not there).
+                if ($status >= 400 && $status < 500 && KenedoPlatform::p()->getOutputMode() === 'view_only') {
+                    return $this->refusal($status, $e->getMessage());
+                }
+                if ($status === 404 && strpos($e->getMessage(), 'Task not found.') !== 0) {
                     throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'), $e);
+                }
+                // A task the visitor may not run (abortUnauthorized(): an admin controller's form, store or
+                // delete) is a refusal, not a fault: 401/403 - not a 500 and an error report with the stack trace.
+                if ($status === 401 || $status === 403) {
+                    return $this->refusal($status, $e->getMessage());
                 }
                 throw $e;
             }
@@ -160,5 +171,27 @@ class Index extends Action
         }
 
         return $output;
+    }
+
+    /**
+     * The answer to a task that refused: problem+json for a call, a short note in the page otherwise (401, 403).
+     *
+     * @param int $status 4xx
+     * @param string $message ConfigBox's own words (the log identifier of abortUnauthorized())
+     * @return string
+     */
+    protected function refusal($status, $message)
+    {
+        KenedoPlatform::p()->setResponseStatus($status);
+
+        if (KenedoPlatform::p()->getOutputMode() === 'view_only') {
+            KenedoPlatform::p()->setDocumentMimeType('application/problem+json');
+            $codes = array(400 => 'BAD_REQUEST', 401 => 'AUTHENTICATION_REQUIRED', 403 => 'NOT_PERMITTED', 404 => 'NOT_FOUND', 409 => 'CONFLICT', 422 => 'VALIDATION_FAILED');
+            return \ConfigboxApiResponse::problem($status, isset($codes[$status]) ? $codes[$status] : 'BAD_REQUEST', $message)->toJson();
+        }
+
+        return '<div class="kenedo-view cb-not-permitted"><p>'
+            . htmlspecialchars(\KText::_('NOT_PERMITTED_PAGE', 'You may not open this page.'), ENT_QUOTES, 'UTF-8')
+            . '</p></div>';
     }
 }

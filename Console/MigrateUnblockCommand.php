@@ -85,6 +85,11 @@ fixing the script.
 
 Related: <info>configbox:migrate --status</info> (what is pending), <info>configbox:migrate -v</info>
 (full failure detail).
+
+Exit codes:
+  <info>0</info>  unblocked, nothing was blocked, a --dry-run, or you answered no at the prompt
+  <info>1</info>  --track is not core or customization, the freeze could not be lifted (e.g. a malformed
+     --skip-version), or a mistyped option or a missing argument
 HELP
         );
     }

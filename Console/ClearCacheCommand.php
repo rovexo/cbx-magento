@@ -46,6 +46,10 @@ the ConfigBox caches.
 Note on APCu: ConfigBox namespaces its APCu entries with a cache generation stored on disk. A CLI
 clear bumps that generation, so the web server's APCu entries are invalidated too and rebuild
 lazily — no PHP-FPM reload needed. The command warns if the generation file is not writable.
+
+Exit codes:
+  <info>0</info>  the caches are cleared
+  <info>1</info>  the cache could not be cleared, or a mistyped option or a missing argument
 HELP
         );
     }

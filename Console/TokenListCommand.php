@@ -48,6 +48,10 @@ output carries nothing that could be replayed.
 the listing shows.
 
 Related: <info>configbox:token:mint</info> issues one, <info>configbox:token:revoke</info> turns one off.
+
+Exit codes:
+  <info>0</info>  the list is printed, also when there is no API key
+  <info>1</info>  the API keys could not be read, or a mistyped option or a missing argument
 HELP
         );
     }

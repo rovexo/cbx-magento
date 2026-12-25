@@ -416,12 +416,22 @@ class AgentOrderPlacer
         $db->setQuery("SELECT `converted_order_id` FROM `#__cbx_quote` WHERE `id` = " . (int) $quoteId);
         $orderId = (int) $db->loadResult();
 
+        // The way to pay is Magento's: its method code, which the order API and webhooks give as payment.providerKey.
+        // Handed to the conversion, so that order.created already says it (and Magento's number).
+        $method = $this->paymentMethodOf($incrementId);
         if (!$orderId) {
-            $orderId = (int) Commerce2ConvertService::convert($quoteId);
+            $orderId = (int) Commerce2ConvertService::convert($quoteId, false, null, ['payment_provider_key' => $method, 'host_order_ref' => $incrementId]);
         }
 
         $db->setPreparedQuery("UPDATE `#__cbx_order` SET `host_order_ref` = :ref WHERE `id` = :id", ['ref' => $incrementId, 'id' => $orderId]);
         $db->query();
+
+        // An order converted before (a retried placement): the way to pay, where it has none yet
+        if ($method !== '') {
+            $db->setPreparedQuery("UPDATE `#__cbx_order` SET `payment_provider_key` = :method WHERE `id` = :id AND (`payment_provider_key` IS NULL OR `payment_provider_key` = '')",
+                ['method' => mb_substr($method, 0, 64), 'id' => $orderId]);
+            $db->query();
+        }
         $db->setPreparedQuery("UPDATE `#__cbx_quote` SET `host_order_ref` = :ref WHERE `id` = :id", ['ref' => $incrementId, 'id' => $quoteId]);
         $db->query();
 
@@ -837,8 +847,9 @@ class AgentOrderPlacer
 
     /**
      * A phone number for an address that has none: the quote's customer's, else its author's, else the one
-     * on an address of theirs: the order's other address, the default one, the latest (the shop's address form
-     * asks for one, and a carrier needs it).
+     * on an address of theirs: the order's other address, the default one, the latest; else their company's
+     * (a PunchOut or agent order is often placed by a system account of a company that has a number). The
+     * shop's address form asks for one, and a carrier needs it.
      *
      * @param object $quote
      *
@@ -854,11 +865,59 @@ class AgentOrderPlacer
             return $phone;
         }
 
+        // A preview of a quote not stored yet has no addresses
+        $shippingAddressId = isset($quote->shipping_address_id) ? (int) $quote->shipping_address_id : 0;
+        $billingAddressId = isset($quote->billing_address_id) ? (int) $quote->billing_address_id : 0;
+
         $db->setQuery("SELECT a.`phone` FROM `#__cbx_address` AS a JOIN `#__cbx_party` AS p ON p.`id` = a.`party_id`"
             . " WHERE a.`party_id` IN (" . (int) $quote->customer_party_id . ", " . (int) $quote->author_party_id . ") AND a.`phone` <> ''"
-            . " ORDER BY a.`party_id` = " . (int) $quote->customer_party_id . " DESC, a.`id` IN (" . (int) $quote->shipping_address_id . ", " . (int) $quote->billing_address_id . ") DESC, a.`id` = p.`default_shipping_address_id` DESC, a.`id` DESC LIMIT 1");
+            . " ORDER BY a.`party_id` = " . (int) $quote->customer_party_id . " DESC, a.`id` IN (" . $shippingAddressId . ", " . $billingAddressId . ") DESC, a.`id` = p.`default_shipping_address_id` DESC, a.`id` DESC LIMIT 1");
+        $phone = \ConfigboxPhoneHelper::getPlainNumber($db->loadResult());
 
-        return \ConfigboxPhoneHelper::getPlainNumber($db->loadResult());
+        if ($phone !== '') {
+            return $phone;
+        }
+
+        foreach ([(int) $quote->customer_party_id, (int) $quote->author_party_id] as $partyId) {
+            $company = \ConfigboxCommerce2Company::getCompanyForParty($partyId);
+            if (!$company) {
+                // The party may be the company itself
+                $db->setQuery("SELECT * FROM `#__cbx_company` WHERE `party_id` = " . $partyId . " LIMIT 1");
+                $company = $db->loadObject();
+            }
+            if (!$company) {
+                continue;
+            }
+            $phone = \ConfigboxPhoneHelper::getPlainNumber((string) $company->company_phone);
+            if ($phone === '') {
+                $db->setQuery("SELECT `phone` FROM `#__cbx_party` WHERE `id` = " . (int) $company->party_id);
+                $phone = \ConfigboxPhoneHelper::getPlainNumber($db->loadResult());
+            }
+            if ($phone !== '') {
+                return $phone;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * The payment method code of a placed Magento order (checkmo, banktransfer, ...), '' when there is none yet.
+     *
+     * @param string $incrementId
+     *
+     * @return string
+     */
+    protected function paymentMethodOf($incrementId)
+    {
+        try {
+            $order = $this->findMagentoOrder((string) $incrementId);
+            $payment = $order ? $order->getPayment() : null;
+
+            return $payment ? (string) $payment->getMethod() : '';
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
 
     /**

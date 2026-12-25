@@ -26,5 +26,14 @@ KenedoView::getView('ConfigboxViewM2configurator')
     ->setMagentoOptionId($optionId)
     ->display();
 
+// An open product builder (CBX 4.1) puts its bar and the assistant's panel beside the configurator. Only then: visitors'
+// product pages stay as they are, and the builder's are never cached (Model\Builder\Presence).
+if (class_exists('ConfigboxBuilderSession') && \ConfigboxBuilderSession::isActive()) {
+    // The builder reads its product from the request, as on ConfigBox's own page; Magento's product page has it here.
+    $builderInfo = (array) $block->getConfigInfo();
+    \KRequest::setVar('prod_id', (int) ($builderInfo['prod_id'] ?? 0));
+    echo /* @noEscape */ \ConfigboxChatAdvisorHelper::getPanelHtml('configurator');
+}
+
 // The buying part ("Add to a quote", the sentence) is a layout block of its own: cbx.product.buying,
 // Block\Product\View\Buying with product/view/buying.phtml.

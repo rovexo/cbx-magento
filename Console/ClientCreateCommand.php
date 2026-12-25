@@ -78,6 +78,12 @@ above <info>--order-limit</info> is not refused: it is parked as a quote and the
 company's approvers) decide.
 
   <info>bin/magento %command.name% --revoke=cbxm_…</info>   turns the client and its tokens off.
+
+Exit codes:
+  <info>0</info>  the client is set up (client id and secret printed last), or turned off with --revoke
+  <info>1</info>  there is no such client to turn off, the client could not be set up (an unknown customer or
+     scope, a missing name or --for-customer), or a mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }

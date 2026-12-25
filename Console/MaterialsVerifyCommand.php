@@ -54,6 +54,12 @@ materials list that changed what an order would get.
 
   <info>php %command.full_name%</info>                  every product
   <info>php %command.full_name% --product=12</info>     one product
+
+Exit codes:
+  <info>0</info>  every reference configuration passes (stale ones are only reported), or there is none
+  <info>1</info>  a reference gives different materials - or is stale, with --stale-fails; --product is not an
+     id; or a mistyped option or a missing argument
+  <info>2</info>  Bill of materials is not part of the CBX licence (one stderr line addon_required: bom)
 HELP
         );
     }

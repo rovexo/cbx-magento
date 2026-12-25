@@ -53,6 +53,10 @@ editable from the CLI (and if not, why), and its current value.
 Editable settings (scalar string/boolean/dropdown/join, or translatable) can be changed with
 <info>configbox:config:set</info>. Non-editable rows are layout, sub-listings, multi-select, file-backed,
 or hidden settings — manage those in the admin UI.
+
+Exit codes:
+  <info>0</info>  the list is printed
+  <info>1</info>  the settings could not be read, or a mistyped option or a missing argument
 HELP
         );
     }

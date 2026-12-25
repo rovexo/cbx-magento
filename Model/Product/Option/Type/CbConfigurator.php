@@ -51,20 +51,26 @@ class CbConfigurator extends DefaultType
      */
     public function getOptionPrice($configInfoJson, $basePrice)
     {
-        $configInfo = json_decode($configInfoJson, true);
+        $configInfo = json_decode((string) $configInfoJson, true);
 
-        $includingTax = $this->_scopeConfig->getValue(
+        if (!is_array($configInfo)) {
+            return 0.0;
+        }
+
+        $includingTax = (bool) $this->_scopeConfig->getValue(
             'tax/calculation/price_includes_tax',
             ScopeInterface::SCOPE_STORE
         );
 
+        // The figure stored with the line, in the base currency: Magento converts it itself. On the storefront the line
+        // is brought up to date before every collect (Observer\RefreshConfigboxLines), so it is what ConfigBox prices now
+        // for the customer signed in; an AI agent's order from a quote keeps the quote's. Lines of older versions stored
+        // only the figure in the visitor's currency.
         if ($includingTax) {
-            $price = $configInfo['totalGross'];
-        } else {
-            $price = $configInfo['totalNet'];
+            return (float) ($configInfo['baseTotalGross'] ?? $configInfo['totalGross'] ?? 0);
         }
 
-        return $price;
+        return (float) ($configInfo['baseTotalNet'] ?? $configInfo['totalNet'] ?? 0);
     }
 
     /**
@@ -118,6 +124,18 @@ class CbConfigurator extends DefaultType
                 $errorMessage = \KText::_($msg);
                 $errorMessage .= implode(', ', $missingQuestions);
                 throw new LocalizedException(new \Magento\Framework\Phrase($errorMessage));
+            }
+
+            // A product the product builder has not released cannot be bought (ConfigboxDraftVisibility, CBX 4.1). The
+            // product is the position's, not what the buy request says.
+            if (class_exists('ConfigboxDraftVisibility')) {
+                $position = $model->getPosition((int) $configInfo['position_id']);
+                try {
+                    \ConfigboxDraftVisibility::assertReleased($position ? (int) $position->prod_id : 0);
+                } catch (\KenedoValidationException $e) {
+                    $this->setData('is_valid', false);
+                    throw new LocalizedException(new \Magento\Framework\Phrase($e->getMessage()), $e);
+                }
             }
         }
 
@@ -205,6 +223,37 @@ class CbConfigurator extends DefaultType
         }
 
         return htmlspecialchars($this->getPlainOptionValue($configInfoJson), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * The configuration is shown whole, not cut at 55 characters: Magento truncates an option's text on the customer's
+     * order pages and in the cart unless the option type has its own view. A configuration is a list of every answer and
+     * nearly always longer than that - the customer saw "Material: Pine, Your wishes: please leave 3 mm at the ..."
+     * with the rest in a hover tooltip. Orders keep the flag they were placed with (product_options), so this applies to
+     * orders placed from now on.
+     *
+     * @return bool
+     */
+    public function isCustomizedView()
+    {
+        return true;
+    }
+
+    /**
+     * The whole configuration text, HTML-escaped (getFormattedOptionValue()), from the stored configuration where the
+     * option carries it, else the text formatted when the line was stored (already escaped).
+     *
+     * @param array $optionInfo
+     *
+     * @return string
+     */
+    public function getCustomizedView($optionInfo)
+    {
+        if (is_array($optionInfo) && isset($optionInfo['option_value']) && is_string($optionInfo['option_value'])) {
+            return $this->getFormattedOptionValue($optionInfo['option_value']);
+        }
+
+        return (string) (is_array($optionInfo) ? ($optionInfo['value'] ?? '') : $optionInfo);
     }
 
     /**

@@ -139,11 +139,13 @@ class Configbox extends Template
     {
         $title = '';
         $this->output = preg_replace_callback(
-            '#<h1 class="cb-title">([^<]+)</h1>#',
+            // The view's heading: class cb-title, possibly with classes of its own after it
+            // (<h1 class="cb-title cb-requests-title">), which stay on the heading.
+            '#<h1 class="cb-title((?: [\w-]+)*)">([^<]+)</h1>#',
             function ($match) use (&$title) {
-                $title = trim(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $title = trim(html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
                 return ($title === '') ? $match[0]
-                    : '<h1 class="cb-title cbx-title-in-header">' . $match[1] . '</h1>';
+                    : '<h1 class="cb-title cbx-title-in-header' . $match[1] . '">' . $match[2] . '</h1>';
             },
             (string)$this->output,
             1

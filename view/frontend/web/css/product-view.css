@@ -1,0 +1,26 @@
+/*
+ * ConfigBox on Magento's product page (layout catalog_product_view.xml).
+ *
+ * The product's picture - a 3D model, a generated image or the composite of its answers - stands at the top of
+ * Magento's media column (block configbox.visualization). Beside the questions, from tablets up, that column stays
+ * in view while the customer chooses, as ConfigBox's own configurator page keeps its picture in view. No specificity
+ * (:where), so any rule of a theme wins.
+ *
+ * A theme takes it back with `.catalog-product-view .product.media { position: static; }` in its own styles, or moves the
+ * visualization block with <move element="configbox.visualization" .../>.
+ */
+@media (min-width: 768px) {
+	:where(.catalog-product-view .product.media:has(.cb-visualization)) {
+		position: sticky;
+		top: var(--cb-m2-media-top, 1rem);
+	}
+
+	/* No higher than a part of the screen, so that all of it stays in view: as beside the questions on ConfigBox's own page.
+	 * Another height: --cb-visualization-height. */
+	.product.media .cb-visualization-image,
+	.product.media .cb-visualization-model {
+		height: var(--cb-visualization-height, clamp(15rem, 60vh, 32rem));
+		aspect-ratio: auto;
+		object-fit: contain;
+	}
+}

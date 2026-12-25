@@ -53,7 +53,11 @@ HASH, never the key - and the recommendations with their evidence quotes) withou
 stamping. It works even while the relay setting is off, so an operator can inspect the payload
 before opting in.
 
-Exit codes: <info>0</info> = sent (or nothing due / dry-run); <info>1</info> = the endpoint refused or was unreachable.
+Exit codes:
+  <info>0</info>  sent, nothing was due, the relay is off, a --dry-run, or the endpoint asked to wait
+  <info>1</info>  the endpoint refused the batch or could not be reached (it is retried on the next run), or a
+     mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }
@@ -81,8 +85,19 @@ HELP
                 return Command::SUCCESS;
             }
 
-            $output->writeln((string)json_encode($result['payload'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-            $io->note($result['due'] . ' recommendation(s) due. Nothing was sent, nothing was stamped.');
+            $output->writeln((string) json_encode($result['payload'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+            $inFirst = count($result['payload']['recommendations']);
+            $io->note($result['due'] . ' recommendation(s) due'
+                . (($inFirst < $result['due']) ? '; above is the first request (' . $inFirst . ' of them) - the rest go in further requests of the same run' : '')
+                . '. Nothing was sent, nothing was stamped.');
+
+            // Whether the quotes above are real or nulled is the one thing a reader cannot tell
+            // from the JSON alone - a recommendation whose evidence never carried a quote looks
+            // identical to one the switch stripped.
+            $io->note(\ConfigboxChatVendorRelayHelper::sendsVerbatim()
+                ? 'Visitor quotes ARE included ("Include the visitor quotes" is on).'
+                : 'Visitor quotes are stripped - every evidence quote above is null.');
 
             return Command::SUCCESS;
         }
@@ -93,7 +108,8 @@ HELP
             return Command::SUCCESS;
         }
 
-        $result = \ConfigboxChatVendorRelayHelper::relayPending();
+        // Through the jobs registry, which records the run - the same relayPending() underneath.
+        $result = \ConfigboxScheduledJobsHelper::runVendorRelay();
 
         if ($result['due'] === 0) {
             $io->success('Nothing due - every vendor recommendation is already relayed and unchanged.');
@@ -101,13 +117,43 @@ HELP
             return Command::SUCCESS;
         }
 
+        if ($result['deferredUntil'] !== null) {
+            $io->note('Waiting: the vendor\'s endpoint was busy or unreachable on the last attempt. The next attempt is after '
+                . $result['deferredUntil'] . ' (UTC); ' . $result['due'] . ' recommendation(s) are due.');
+
+            return Command::SUCCESS;
+        }
+
         if ($result['error'] !== null) {
+            if ($result['sent'] > 0) {
+                $io->note($result['sent'] . ' recommendation(s) were delivered before the failure.');
+            }
+
             $io->error('Relay failed: ' . $result['error']);
 
             return Command::FAILURE;
         }
 
-        $io->success('Relayed ' . $result['sent'] . ' recommendation(s).');
+        $io->success('Relayed ' . $result['sent'] . ' recommendation(s)'
+            . (\ConfigboxChatVendorRelayHelper::sendsVerbatim() ? ' with' : ' without') . ' the visitor quotes.');
+
+        if ($result['rejected'] > 0) {
+            $io->warning($result['rejected'] . ' recommendation(s) were refused by the vendor\'s endpoint. They are logged with the reason and not sent again until they change.');
+        }
+
+        $left = \ConfigboxChatVendorRelayHelper::countDue();
+
+        if ($left > 0) {
+            $io->note($left . ' recommendation(s) still due - a run sends at most a few requests; the next run continues.');
+        }
+
+        // Rows whose last attempt failed - including ones from earlier runs that this batch did
+        // not cover. "The run worked" and "nothing is stuck" are different statements.
+        $failed = \ConfigboxChatVendorRelayHelper::countFailed();
+
+        if ($failed > 0) {
+            $io->warning($failed . ' recommendation(s) are on a failed last attempt. They stay due and are retried on the next run.');
+        }
 
         return Command::SUCCESS;
     }

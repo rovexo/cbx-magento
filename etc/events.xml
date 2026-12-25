@@ -11,6 +11,10 @@
          and copies it on duplicate. ProductSave is safe outside the admin — it only writes when
          the save actually carries a picked value, and only clears the mapping when the product
          is saved WITH options but without a ConfigBox one. -->
+    <!-- A deleted customer account: ConfigBox's customer record goes, the rest stays (Observer\CustomerDeleted). -->
+    <event name="customer_delete_commit_after">
+        <observer name="cb_customer_deleted" instance="Rovexo\Cbx\Observer\CustomerDeleted"/>
+    </event>
     <event name="catalog_product_save_after">
         <observer name="map_cb_product" instance="Rovexo\Cbx\Observer\ProductSave"/>
     </event>
@@ -26,6 +30,16 @@
     <!-- The ConfigBox mirror of a Magento order follows its status, payment and shipment. -->
     <event name="sales_order_save_commit_after">
         <observer name="configbox_host_order" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>
+        <observer name="configbox_conversation_host_order" instance="Rovexo\Cbx\Observer\ConversationHostOrder"/>
+    </event>
+
+    <!-- A Magento order is linked to the conversations with the assistant its configured lines came from. -->
+    <event name="sales_model_service_quote_submit_success">
+        <observer name="configbox_conversation_host_order" instance="Rovexo\Cbx\Observer\ConversationHostOrder"/>
+        <observer name="configbox_configuration_code_used" instance="Rovexo\Cbx\Observer\ConfigurationCodeOnOrder"/>
+    </event>
+    <event name="sales_order_delete_after">
+        <observer name="configbox_conversation_host_order" instance="Rovexo\Cbx\Observer\ConversationHostOrder"/>
     </event>
     <event name="sales_order_shipment_save_commit_after">
         <observer name="configbox_host_order_shipment" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>
@@ -37,10 +51,14 @@
     <!-- A ConfigBox question can be the quantity ordered: it follows the cart line's quantity. -->
     <event name="sales_quote_item_qty_set_after">
         <observer name="configbox_cart_quantity" instance="Rovexo\Cbx\Observer\CartQuantityChanged"/>
+        <!-- A line that cannot be ordered as it is any more (a date outside its limits by now) carries an
+             error: Magento's cart shows it, its checkout and QuoteValidator refuse the order. -->
+        <observer name="configbox_cart_checkout_issues" instance="Rovexo\Cbx\Observer\CartLineCheckoutIssues"/>
     </event>
 
     <!-- Sample data only: its orders send no mail. -->
     <event name="sales_model_service_quote_submit_before">
         <observer name="configbox_seed_order_without_mail" instance="Rovexo\Cbx\Observer\SeedOrderWithoutMail"/>
+        <observer name="configbox_configuration_code_on_order" instance="Rovexo\Cbx\Observer\ConfigurationCodeOnOrder"/>
     </event>
 </config>

@@ -40,6 +40,10 @@ so it can be captured in a script). Prints nothing and exits 1 if the key does n
   <info>bin/magento %command.name% latest_update_version</info>
 
 System-vars are internal bookkeeping. For admin settings use <info>configbox:config:get</info>.
+
+Exit codes:
+  <info>0</info>  the value is printed
+  <info>1</info>  there is no such system variable, or a mistyped option or a missing argument
 HELP
         );
     }

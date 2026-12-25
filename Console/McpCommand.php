@@ -145,6 +145,11 @@ token instead — see <info>configbox:token:mint</info>. <info>configbox:token:s
 <comment>The write tools change the live store immediately — no staging, no undo. On stdio the trust
 boundary is shell access to the site, exactly as for every other configbox:* command. Use
 --read-only unless you specifically want the assistant authoring.</comment>
+
+Exit codes:
+  <info>0</info>  the client closed the connection (the normal end)
+  <info>1</info>  an unknown --scope or --preset, or a mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }

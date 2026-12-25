@@ -35,6 +35,20 @@ use Rovexo_Cbx_KenedoLoader as KenedoLoader;
 class InitKenedo implements ObserverInterface
 {
     /**
+     * @var string[] The ConfigBox observers (KenedoObserver) of the module: name => class, from etc/di.xml
+     *               (pageCache, dashboardQueue, builderCache). A store's module names a subclass under the same name, or null to drop one.
+     */
+    protected $componentObservers;
+
+    /**
+     * @param string[] $componentObservers
+     */
+    public function __construct(array $componentObservers = [])
+    {
+        $this->componentObservers = $componentObservers;
+    }
+
+    /**
      * Implementation of execute() method
      *
      * @param Observer $observer Observer object
@@ -46,8 +60,16 @@ class InitKenedo implements ObserverInterface
         $kenedo = new KenedoLoader();
         $kenedo->initKenedo();
 
-        // Magento's page cache follows ConfigBox's customer groups and settings (Model\ComponentObserver\PageCache)
-        \KenedoObserver::registerObserver(\Rovexo\Cbx\Model\ComponentObserver\PageCache::class);
+        // Magento's page cache follows ConfigBox's customer groups and settings (Model\ComponentObserver\PageCache); the
+        // dashboard's queue leaves out what is Magento's work (Model\ComponentObserver\DashboardQueue); the product builder's
+        // pages have a page cache cookie of their own from the moment it opens (Model\ComponentObserver\BuilderCache); the store
+        // views' addresses count as the shop's own (Model\ComponentObserver\ShopHosts). They run after
+        // the customization folder's observers: the library's boot has triggered its first event already.
+        foreach ($this->componentObservers as $className) {
+            if (is_string($className) && $className !== '') {
+                \KenedoObserver::registerObserver($className);
+            }
+        }
 
         try {
             \ConfigboxUserHelper::syncWithPlatformUser();

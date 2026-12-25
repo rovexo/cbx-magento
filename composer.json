@@ -2,7 +2,7 @@
     "name": "rovexo/cbx-magento",
     "description": "CBX product configurator - the Magento 2 module (Rovexo_Cbx). The engine is rovexo/cbx-lib.",
     "type": "magento2-module",
-    "version": "4.0.6",
+    "version": "4.1.0",
     "license": "proprietary",
     "config": {
         "sort-packages": true
@@ -10,7 +10,7 @@
     "require": {
         "php": "~8.1.0 || ~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
         "magento/framework": ">=103.0.4 <106",
-        "rovexo/cbx-lib": "^4.0.6"
+        "rovexo/cbx-lib": "^4.1.0"
     },
     "autoload": {
         "files": [

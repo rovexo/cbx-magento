@@ -85,10 +85,10 @@ calculations its questions point at. References OUT of the product - tax class, 
 lists - do not: they carry meaning (rates, prices) a package cannot know is right on the target, so an
 import matches them BY NAME against what is already there and reports any it cannot find.
 
-Exit codes: <info>0</info> written, <info>1</info> refused or failed.
-
-Related: <info>configbox:product:import</info> puts a package back. The Product Transfer admin screen does the same
-job with the findings on screen.
+Exit codes:
+  <info>0</info>  the package is written, or the list is printed (--list)
+  <info>1</info>  no product named, an unknown or ambiguous SKU, an unknown id, or the package could not be
+     written; or a mistyped option or a missing argument
 HELP
         );
     }

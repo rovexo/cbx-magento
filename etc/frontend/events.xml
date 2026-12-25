@@ -9,8 +9,29 @@
         <observer name="cb_prices_on_request_context" instance="Rovexo\Cbx\Observer\PricesOnRequestContext"/>
         <!-- Links to Approvals and Quotes in the header: the page cache varies by who gets them. -->
         <observer name="cb_staff_pages_context" instance="Rovexo\Cbx\Observer\StaffPagesContext"/>
+        <!-- An open product builder: its pages never come from the page cache (Model\Builder\Presence). -->
+        <observer name="cb_builder_context" instance="Rovexo\Cbx\Observer\BuilderContext"/>
         <!-- "Add to Cart", "Add to a quote" or neither on ConfigBox products: the page cache varies by that too. -->
         <observer name="cb_buying_options_context" instance="Rovexo\Cbx\Observer\BuyingOptionsContext"/>
+        <!-- A session that signed in before a new password is signed out (Model\Customer\SessionCutoff). -->
+        <observer name="cb_session_cutoff" instance="Rovexo\Cbx\Observer\SessionCutoffCheck"/>
+        <!-- The first request after a sign-in recollects a cart with ConfigBox lines (merged while ConfigBox still saw a guest). -->
+        <observer name="cb_recollect_cart_after_sign_in" instance="Rovexo\Cbx\Observer\RecollectCartAfterSignIn"/>
+    </event>
+    <!-- The cart page and the checkout open a cart with ConfigBox lines recalculated (Observer\RecollectCartWithConfigboxLines). -->
+    <event name="controller_action_predispatch_checkout_cart_index">
+        <observer name="cb_recollect_cart" instance="Rovexo\Cbx\Observer\RecollectCartWithConfigboxLines"/>
+    </event>
+    <event name="controller_action_predispatch_checkout_index_index">
+        <observer name="cb_recollect_cart" instance="Rovexo\Cbx\Observer\RecollectCartWithConfigboxLines"/>
+    </event>
+    <!-- Each ConfigBox line is brought up to date with ConfigBox's prices and answers before Magento prices the cart. -->
+    <event name="sales_quote_collect_totals_before">
+        <observer name="cb_refresh_configbox_lines" instance="Rovexo\Cbx\Observer\RefreshConfigboxLines"/>
+    </event>
+    <event name="customer_login">
+        <observer name="cb_session_cutoff_signed_in" instance="Rovexo\Cbx\Observer\SessionCutoffSignedIn"/>
+        <observer name="cb_cart_due_after_sign_in" instance="Rovexo\Cbx\Observer\CartDueAfterSignIn"/>
     </event>
     <!-- A new password ends the customer's other sessions, also those that signed in through ConfigBox. -->
     <event name="customer_data_object_login">

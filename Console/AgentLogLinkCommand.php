@@ -40,6 +40,7 @@ nothing that is linked already.
 Exit codes:
   <info>0</info>  done, also when there was nothing to link
   <info>1</info>  the entries could not be linked
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }

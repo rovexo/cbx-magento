@@ -97,6 +97,11 @@ Examples:
 
 Because tasks that expect POST data read it from the request the same way, values you pass are visible to
 the task via ConfigBox's KRequest regardless of GET/POST — there is no separate flag for method.
+
+Exit codes:
+  <info>0</info>  the task ran; its output is printed
+  <info>1</info>  a parameter is not key=value, --user names nobody, or the task failed (also an unknown
+     controller or task); or a mistyped option or a missing argument
 HELP
         );
     }

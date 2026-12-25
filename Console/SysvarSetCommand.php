@@ -47,6 +47,10 @@ For the migration-related vars, prefer the purpose-built commands over raw write
 <info>configbox:migrate:unblock</info> clears <comment>failed_update_detected</comment> (and the recorded
 failure details, with an explanation first), and its <info>--skip-version</info> moves
 <comment>latest_update_version</comment> safely (format-checked, confirmed).
+
+Exit codes:
+  <info>0</info>  the value is stored
+  <info>1</info>  it could not be stored, or a mistyped option or a missing argument
 HELP
         );
     }

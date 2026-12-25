@@ -32,6 +32,10 @@ class SysvarListCommand extends AbstractConfigboxCommand
 The <info>%command.name%</info> command lists every key/value in the ConfigBox system-vars store.
 
   <info>bin/magento %command.name%</info>
+
+Exit codes:
+  <info>0</info>  the list is printed
+  <info>1</info>  A mistyped option or a missing argument
 HELP
         );
     }

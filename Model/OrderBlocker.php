@@ -95,7 +95,55 @@ class OrderBlocker
 
         $reason = $this->reasonFor($cart->getCustomerId());
 
-        return $reason !== '' ? $reason : $this->reasonForConfiguredItems($cart);
+        if ($reason === '') {
+            $reason = $this->reasonForConfiguredItems($cart);
+        }
+
+        return $reason !== '' ? $reason : $this->reasonForOrderLimit($cart);
+    }
+
+    /**
+     * A company buyer's order limit (ConfigboxCommerce2Mandate: per order and per month, set by the company's admin).
+     * ConfigBox's own checkout turns an order above it into a quote a colleague approves; Magento's checkout has no
+     * such way, so the order is refused with the reason, and the buyer asks for a quote in the product page's window
+     * instead, which the colleague approves.
+     *
+     * The cart's amount is Magento's subtotal after discounts, net and in the base currency - prices are entered net.
+     * The month's sum counts ConfigBox's orders only: Magento's own orders are not in it.
+     *
+     * @param \Magento\Quote\Model\Quote $cart
+     * @return string '' or the sentence to show
+     */
+    protected function reasonForOrderLimit($cart): string
+    {
+        $customerId = (int) $cart->getCustomerId();
+
+        if ($customerId <= 0 || self::$placingAcceptedQuote || !$this->boot->ensure('the order limit, order let through')) {
+            return '';
+        }
+
+        try {
+            $partyId = (int) \ConfigboxCommerce2Party::getPartyIdByPlatformUserId($customerId);
+            if ($partyId <= 0 || !class_exists('ConfigboxCommerce2Mandate')) {
+                return '';
+            }
+            $net = $cart->getBaseSubtotalWithDiscount();
+            if ($net === null) {
+                $net = $cart->getBaseSubtotal();
+            }
+            $excess = \ConfigboxCommerce2Mandate::getExcess($partyId, (float) $net);
+        } catch (\Throwable $e) {
+            $this->logger->error('ConfigBox: could not check the order limit of customer ' . $customerId . ', order let through: ' . $e->getMessage());
+            return '';
+        }
+
+        if (!$excess) {
+            return '';
+        }
+
+        $lead = (string) \KText::_('COMMERCE2_MANDATE_HOST_ORDER_REFUSED', 'This order is above your order limit and needs a colleague\'s approval: please ask for a quote instead.');
+
+        return trim($lead . ' ' . (string) $excess['text']);
     }
 
     /**

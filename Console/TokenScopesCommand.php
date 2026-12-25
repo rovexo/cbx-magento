@@ -63,6 +63,10 @@ the token stores the scopes, never the preset name.
 Related: <info>configbox:token:mint</info> issues a token, <info>configbox:token:list</info> shows what exists,
 <info>configbox:token:revoke</info> turns one off. The full reference is
 docs/technical/com_configbox_api_tokens_and_scopes.md.
+
+Exit codes:
+  <info>0</info>  printed
+  <info>1</info>  A mistyped option or a missing argument
 HELP
         );
     }
@@ -125,10 +129,10 @@ HELP
                 ? \ConfigboxApiTokenHelper::scope($area, \ConfigboxApiTokenHelper::LEVEL_WRITE)
                 : '-';
 
-            $rows[] = [$area, $read, $write, $info['risk'], wordwrap($info['holds'], 60, "\n", true)];
+            $rows[] = [$area, $read, $write, wordwrap($info['holds'], 60, "\n", true)];
         }
 
-        $io->table(['Area', 'Read', 'Write', 'If it goes wrong', 'Holds'], $rows);
+        $io->table(['Area', 'Read', 'Write', 'Holds'], $rows);
 
         $io->text([
             count($scopes) . ' grantable scopes: <info>' . implode('</info>, <info>', $scopes) . '</info>',

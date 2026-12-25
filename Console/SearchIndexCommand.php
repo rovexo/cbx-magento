@@ -39,6 +39,10 @@ re-reads only those ("Update by Schedule": at its next run, which cron starts; "
 Run it after installing, after changing a store's own search fields or their weights (code, not data), and after
 writing ConfigBox's catalog with raw SQL. It does not rebuild Magento's index itself; with "Update by Schedule"
 run cron, or <info>bin/magento indexer:reindex catalogsearch_fulltext</info> if you cannot wait.
+
+Exit codes:
+  <info>0</info>  the search texts are written
+  <info>1</info>  they could not be written (the message says why), or a mistyped option
 HELP
         );
     }

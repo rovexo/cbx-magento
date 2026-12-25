@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!--
-    The customer account's navigation: "Account security" - ConfigBox's page for the authenticator app,
-    backup codes and passkeys. The block hides itself while account security is not available. And "Approvals" / "Quotes" for customers
+    The customer account's navigation: "Account security" - ConfigBox's Account page: "Your data" (the GDPR data
+    download) on every store, the authenticator app, backup codes and passkeys where the store offers them (without
+    those the link reads "Your data"). And "Approvals" / "Quotes" for customers
     with that permission (Block\Account\StaffPageLink).
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">

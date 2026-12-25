@@ -81,6 +81,12 @@ carry is your data — only shapes. The base URL comes from Magento's own config
 
 Mint a token for whoever receives this with <info>configbox:token:mint</info>, and give them the narrowest
 scope that works.
+
+Exit codes:
+  <info>0</info>  the files were written
+  <info>1</info>  an unknown --format, the directory could not be created, the description could not be built or
+     a file could not be written, or a mistyped option or a missing argument
+  <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
 HELP
         );
     }

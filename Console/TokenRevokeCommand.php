@@ -51,6 +51,10 @@ The row is kept rather than deleted so the audit trail survives; <info>configbox
 it, marked <info>revoked</info>.
 
 Run <info>configbox:token:list</info> first if you are not sure which number is which.
+
+Exit codes:
+  <info>0</info>  the API key is turned off
+  <info>1</info>  there is no API key with that number, or a mistyped option or a missing argument
 HELP
         );
     }
@@ -72,14 +76,22 @@ HELP
         $id = (int)$input->getArgument('id');
 
         try {
-            \ConfigboxApiTokenHelper::revoke($id);
+            // The back office's Revoke and the MCP tool cbx_revoke_api_key run the same function.
+            $result = \ConfigboxApiTokenHelper::revokeAsStore($id);
         } catch (\Throwable $e) {
-            $io->error('Could not revoke token #' . $id . ': ' . $e->getMessage());
+            $io->error('Could not revoke API key #' . $id . ': ' . $e->getMessage());
 
             return Command::FAILURE;
         }
 
-        $io->success('Token #' . $id . ' is revoked. It stops working on the next request.');
+        if (!$result['revoked']) {
+            $io->note('API key #' . $id . ' did not work any more (revoked or expired) - nothing changed.');
+
+            return Command::SUCCESS;
+        }
+
+        $io->success('API key #' . $id . ' is revoked. It stops working on the next request.'
+            . ($result['endedSystemAccess'] ? ' It was the key of a system access: the access has ended and the customer was told.' : ''));
 
         return Command::SUCCESS;
     }

@@ -59,6 +59,11 @@ The maintenance cleanup runs the same sweep on its schedule.
   <info>php %command.full_name% --dry-run</info>        report what would be removed
   <info>php %command.full_name%</info>                  remove it
   <info>php %command.full_name% --min-age=2</info>      keep only files younger than two hours
+
+Exit codes:
+  <info>0</info>  removed, nothing to remove, or a --dry-run
+  <info>1</info>  --min-age is not a number of hours, some files could not be deleted (check the folder
+     permissions), or a mistyped option or a missing argument
 HELP
         );
     }

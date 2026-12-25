@@ -52,6 +52,10 @@
         </arguments>
     </type>
 
+    <!-- The configuration code on Magento's cart page, mini cart and checkout (Model\ConfigurationCode\LineCodes) -->
+    <type name="Magento\Catalog\Helper\Product\Configuration">
+        <plugin name="rovexo_cbx_cart_configuration_code" type="Rovexo\Cbx\Plugin\Catalog\CartItemConfigurationCode"/>
+    </type>
     <type name="Magento\Quote\Model\Quote">
         <plugin name="configbox_quote" type="Rovexo\Cbx\Plugin\Quote" />
     </type>
@@ -89,8 +93,10 @@
                 <item name="configbox_product_export" xsi:type="object">Rovexo\Cbx\Console\ProductExportCommand</item>
                 <item name="configbox_product_import" xsi:type="object">Rovexo\Cbx\Console\ProductImportCommand</item>
                 <item name="configbox_payments_poll" xsi:type="object">Rovexo\Cbx\Console\PaymentsPollCommand</item>
+                <item name="configbox_vatids_recheck" xsi:type="object">Rovexo\Cbx\Console\VatIdsRecheckCommand</item>
                 <item name="configbox_locator_geocode" xsi:type="object">Rovexo\Cbx\Console\LocatorGeocodeCommand</item>
                 <item name="configbox_strings_purge" xsi:type="object">Rovexo\Cbx\Console\StringsPurgeCommand</item>
+                <item name="configbox_strings_check" xsi:type="object">Rovexo\Cbx\Console\StringsCheckCommand</item>
                 <item name="configbox_custom" xsi:type="object">Rovexo\Cbx\Console\CustomCommand</item>
                 <item name="configbox_client_create" xsi:type="object">Rovexo\Cbx\Console\ClientCreateCommand</item>
                 <item name="configbox_engine_status" xsi:type="object">Rovexo\Cbx\Console\EngineStatusCommand</item>
@@ -101,8 +107,10 @@
                 <item name="configbox_agentlog_prune" xsi:type="object">Rovexo\Cbx\Console\AgentLogPruneCommand</item>
                 <item name="configbox_agentlog_link" xsi:type="object">Rovexo\Cbx\Console\AgentLogLinkCommand</item>
                 <item name="configbox_sampledata_seed" xsi:type="object">Rovexo\Cbx\Console\SampleDataSeedCommand</item>
+                <item name="configbox_configurationlinks_prune" xsi:type="object">Rovexo\Cbx\Console\ConfigurationLinksPruneCommand</item>
                 <item name="configbox_uploads_sweep" xsi:type="object">Rovexo\Cbx\Console\UploadsSweepCommand</item>
                 <item name="configbox_webhooks_deliver" xsi:type="object">Rovexo\Cbx\Console\WebhooksDeliverCommand</item>
+                <item name="configbox_tracking_send" xsi:type="object">Rovexo\Cbx\Console\TrackingSendCommand</item>
                 <item name="configbox_licence_status" xsi:type="object">Rovexo\Cbx\Console\LicenceStatusCommand</item>
                 <item name="configbox_licence_refresh" xsi:type="object">Rovexo\Cbx\Console\LicenceRefreshCommand</item>
                 <item name="configbox_licence_dev_install" xsi:type="object">Rovexo\Cbx\Console\LicenceDevInstallCommand</item>
@@ -138,6 +146,13 @@
         <plugin name="rovexo_cbx_second_signin_step" type="Rovexo\Cbx\Plugin\Customer\SecondSignInStep"/>
         <!-- A password chosen with a mailed link proves the address of an account made on the way. -->
         <plugin name="rovexo_cbx_silent_account_confirmed" type="Rovexo\Cbx\Plugin\Customer\SilentAccountConfirmed"/>
+        <!-- A new password ends the other sessions, not the one that set it (Model\Customer\SessionCutoff). -->
+        <plugin name="rovexo_cbx_session_cutoff_keeps_own" type="Rovexo\Cbx\Plugin\Customer\SessionCutoffKeepsOwn"/>
+    </type>
+    <type name="Rovexo\Cbx\Model\Customer\SessionCutoff">
+        <arguments>
+            <argument name="session" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
     </type>
     <!-- The customer session only where somebody asks for it: the cart's resource model is built on the console, too. -->
     <type name="Magento\Customer\Model\EmailNotificationInterface">
@@ -146,6 +161,18 @@
     <type name="Rovexo\Cbx\Model\Punchout\CartRegistry">
         <arguments>
             <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+    <!-- The ConfigBox observers (KenedoObserver) the module registers on every request (Observer\InitKenedo). A store's
+         module replaces one with a subclass of its own by naming it under the same item in its di.xml. -->
+    <type name="Rovexo\Cbx\Observer\InitKenedo">
+        <arguments>
+            <argument name="componentObservers" xsi:type="array">
+                <item name="pageCache" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\PageCache</item>
+                <item name="dashboardQueue" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\DashboardQueue</item>
+                <item name="builderCache" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\BuilderCache</item>
+                <item name="shopHosts" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\ShopHosts</item>
+            </argument>
         </arguments>
     </type>
 </config>
