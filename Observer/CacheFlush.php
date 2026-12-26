@@ -41,9 +41,9 @@ class CacheFlush implements ObserverInterface
         // A broken ConfigBox install must never make `bin/magento cache:flush` fail - that
         // command is deploy/recovery tooling. Log and move on instead.
         try {
-            // Booting ConfigBox applies outstanding migrations as a side effect (observers/System.php).
-            // A cache flush must not mutate the database - migrations belong to `setup:upgrade` and
-            // `configbox:migrate` (same reasoning as in Console\AbstractConfigboxCommand::bootKenedo()).
+            // On Magento, observers/System.php already leaves migrations to `setup:upgrade` and
+            // `configbox:migrate`. The constant keeps it that way if that ever changes: a cache flush must
+            // not mutate the database (same reasoning as in Console\AbstractConfigboxCommand::bootKenedo()).
             if (!defined('CB_SUPPRESS_AUTO_UPDATES')) {
                 define('CB_SUPPRESS_AUTO_UPDATES', true);
             }

@@ -122,6 +122,11 @@ REFERENCES OUT OF THE PACKAGE — tax classes, customer groups, product lists �
 what this install already has. One that cannot be found is reported and the field is left empty; it is
 never invented, because a package cannot know this store's tax rate.
 
+LANGUAGES. The package carries the texts in the source shop's languages. A language this store has under
+another tag is mapped to it: en-US texts land in en-GB (and back), likewise fr-CA/fr-FR, pt-BR/pt-PT. Where
+the package also carries this store's own tag, that one wins. The check names each mapping (notice) and
+each language this store has no active language for (warning: those texts are not imported).
+
 WHEN IT FAILS you are told four things, because a CLI has nobody to ask a follow-up: what went wrong, WHERE
 in the package (down to the record), what state this install is in now, and where the logs are. Products
 import one transaction each, so a package that fails on its third product has left two behind — and it says

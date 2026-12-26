@@ -57,17 +57,22 @@ So that Magento's search finds products by their questions and answers, run once
 bin/magento configbox:search-index
 ```
 
-## Update from 4.0.x
+## Update
 
 Make a backup of the database first, and read the notes of the [new release](https://github.com/rovexo/cbx-magento/releases).
 
 ```bash
+bin/magento maintenance:enable
 composer update rovexo/cbx-magento rovexo/cbx-lib
 bin/magento setup:upgrade
 bin/magento configbox:search-index
+bin/magento cache:flush
+bin/magento maintenance:disable
 ```
 
-In production mode, deploy the shop afterwards as after the installation.
+Keep visitors out with maintenance mode until `setup:upgrade` has run: until then the new files work with the database of the old version. Always name both packages: a new module needs a matching engine.
+
+In production mode, deploy the shop after `setup:upgrade` as after the installation, before `cache:flush` and `maintenance:disable`. If the shop uses Varnish or a CDN, empty its page cache too.
 
 ## If setup:upgrade asks for the ionCube Loader
 
