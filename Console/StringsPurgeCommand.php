@@ -39,7 +39,7 @@ class StringsPurgeCommand extends AbstractConfigboxCommand
         $this->setDescription('Remove translation rows whose record no longer exists');
         $this->setHelp(
             <<<'HELP'
-The <info>%command.name%</info> command removes rows from #__configbox_strings whose owning record
+The <info>%command.name%</info> command removes rows from #__cbx_strings whose owning record
 has been deleted.
 
 A translatable field's text is stored in that table against the record's id. Deleting a record

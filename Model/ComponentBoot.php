@@ -24,11 +24,14 @@ class ComponentBoot
     public function ensure(string $what): bool
     {
         if (class_exists('KenedoPlatformMagento2', false) && defined('KENEDO_INIT_DONE')) {
+            // Booted by another way: the module's observers too (once per request)
+            \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             return true;
         }
 
         try {
             (new KenedoLoader())->initKenedo();
+            \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             return class_exists('ConfigboxCommerce2Partner');
         } catch (\Throwable $e) {
             $this->logger->error('ConfigBox could not boot for ' . $what . ': ' . $e->getMessage());

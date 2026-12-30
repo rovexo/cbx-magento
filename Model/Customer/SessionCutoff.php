@@ -7,11 +7,10 @@ use Magento\Customer\Model\Session;
 /**
  * A new password ends the customer's other sessions (journey B11).
  *
- * Magento means to do that itself: AccountManagement::resetPassword() sets customer_entity.session_cutoff and its
- * CutoffValidator compares it with the visitor's start. That check depends on the visitor data being read when the
- * customer session starts, and on a shop like this one a session that signed in before the cut-off stays signed in.
- * So the module keeps its own record: the time a session signed in, which is compared with the same cut-off on every
- * storefront request. Magento's own check stays as it is; this one only adds to it.
+ * Magento keeps the cut-off: AccountManagement::resetPassword() sets customer_entity.session_cutoff, and its
+ * CutoffValidator compares it with the visitor's start. The module adds its own record, the time a session signed in,
+ * and compares it with the same cut-off on every storefront request, so the rule holds whenever the visitor data is
+ * read. Magento's own check stays as it is; this one only adds to it.
  */
 class SessionCutoff
 {

@@ -243,7 +243,7 @@ class SessionCart
         }
 
         $db = \KenedoPlatform::getDb();
-        $db->setPreparedQuery("SELECT `configuration_code` FROM `#__configbox_cart_positions` WHERE `id` = :id", ['id' => $sourceId]);
+        $db->setPreparedQuery("SELECT `configuration_code` FROM `#__cbx_cart_positions` WHERE `id` = :id", ['id' => $sourceId]);
         $code = (string) $db->loadResult();
 
         if ($code === '') {

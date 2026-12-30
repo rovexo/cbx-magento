@@ -38,6 +38,7 @@ class LiveConfiguration
         if (!class_exists('KenedoModel', false) || !defined('KENEDO_INIT_DONE')) {
             try {
                 (new \Rovexo_Cbx_KenedoLoader())->initKenedo();
+                \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             } catch (\Throwable $e) {
                 return false;
             }

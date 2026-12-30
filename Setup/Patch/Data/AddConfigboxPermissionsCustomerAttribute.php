@@ -2,19 +2,21 @@
 
 namespace Rovexo\Cbx\Setup\Patch\Data;
 
-use Magento\Customer\Model\Customer;
 use Magento\Customer\Setup\CustomerSetupFactory;
-use Magento\Eav\Model\Entity\Attribute\Backend\ArrayBackend;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
-use Rovexo\Cbx\Model\Customer\Attribute\Source\Permissions;
 
 /**
  * The customer attribute "ConfigBox permissions" (cbx_permissions, multiselect, on the admin customer
  * form only): ConfigBox capabilities of a storefront customer, for example "Decide approvals".
  * Stored as Magento stores a multiselect - the values comma-separated in customer_entity_varchar.
  *
- * @see Permissions
+ * Since CBX 4.2 a customer on Magento has no right in ConfigBox: the staff decides and prices as admin users,
+ * also on the website (the staff sign-in). So the patch makes the attribute no more: a new store never has it.
+ * A store that had it keeps it hidden, with its values (HideConfigboxPermissionsCustomerAttribute), because
+ * ConfigBox's update 3.8.961 reads them once to name on the dashboard who had a right.
+ *
+ * @see \Rovexo\Cbx\Model\Customer\Attribute\Source\Permissions
  * @see cbx docs/technical/com_configbox_approvals.md, "Magento 2"
  */
 class AddConfigboxPermissionsCustomerAttribute implements DataPatchInterface
@@ -33,31 +35,7 @@ class AddConfigboxPermissionsCustomerAttribute implements DataPatchInterface
 
     public function apply()
     {
-        $setup = $this->customerSetupFactory->create(['setup' => $this->moduleDataSetup]);
-
-        $setup->addAttribute(Customer::ENTITY, self::CODE, [
-            'type' => 'varchar',
-            'label' => 'ConfigBox permissions',
-            'input' => 'multiselect',
-            'source' => Permissions::class,
-            'backend' => ArrayBackend::class,
-            'required' => false,
-            'visible' => true,
-            'user_defined' => true,
-            'system' => false,
-            'position' => 200,
-            'is_used_in_grid' => false,
-        ]);
-
-        $entityType = $setup->getEavConfig()->getEntityType(Customer::ENTITY);
-        $attribute = $setup->getEavConfig()->getAttribute(Customer::ENTITY, self::CODE);
-        $attribute->addData([
-            'attribute_set_id' => (int) $entityType->getDefaultAttributeSetId(),
-            'attribute_group_id' => (int) $setup->getDefaultAttributeGroupId(Customer::ENTITY, $entityType->getDefaultAttributeSetId()),
-            'used_in_forms' => ['adminhtml_customer'],
-        ]);
-        $attribute->save();
-
+        // Nothing: see the class comment. Kept, so that a store that applied it does not see a patch go missing.
         return $this;
     }
 

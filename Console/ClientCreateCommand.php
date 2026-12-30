@@ -46,8 +46,8 @@ class ClientCreateCommand extends AbstractConfigboxCommand
             'scope',
             's',
             InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-            'A storefront scope: storefront:read, storefront:write (carts and quotes), storefront:order '
-                . '(binding purchases). Repeat for several. Default: storefront:write.'
+            'What it may do: shop:view, shop:manage (carts and quotes), shop:order '
+                . '(binding purchases). Repeat for several. Default: shop:manage.'
         );
         $this->addOption(
             'order-limit',
@@ -67,7 +67,7 @@ class ClientCreateCommand extends AbstractConfigboxCommand
             <<<'HELP'
 The <info>%command.name%</info> command sets up a machine client for one customer.
 
-  <info>bin/magento %command.name% "ACME purchasing" --for-customer=42 --scope=storefront:order --order-limit=5000</info>
+  <info>bin/magento %command.name% "ACME purchasing" --for-customer=42 --scope=shop:order --order-limit=5000</info>
 
 <comment>THE SECRET IS SHOWN ONCE.</comment> Only its hash is kept. The client then asks for access tokens itself:
 

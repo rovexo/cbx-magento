@@ -14,29 +14,36 @@
                          Administration as well, so it can open ConfigBox at all. -->
                     <resource id="Rovexo_Cbx::regional_manager_only" title="Regional sales manager only" sortOrder="20">
                     </resource>
-                    <!-- "Edit ConfigBox settings": the Settings screens, the lists kept inside them, the licence
-                         and first setup, and switching Commerce on and off (cbx docs/technical/
-                         com_configbox_backoffice_permissions.md). Without it those answer 403 and leave the menu.
-                         A role with all resources always passes; a regional manager never does. -->
-                    <resource id="Rovexo_Cbx::settings" title="Edit ConfigBox settings" sortOrder="30">
-                    </resource>
-                    <!-- "Decide approvals": the store's approvals (account requests, AI agent requests, agent
-                         orders held for the store, quotes waiting for prices) in the back office
-                         (ConfigboxApprovals::mayDecideStore(), cbx docs/technical/com_configbox_approvals.md).
-                         Storefront customers get it through the customer attribute "ConfigBox permissions". -->
-                    <resource id="Rovexo_Cbx::approvals" title="Decide approvals" sortOrder="40">
-                    </resource>
-                    <!-- "Price quotes": fills in the prices of requested quotes where prices are given by hand
-                         (ConfigboxQuotePricing, cbx docs/technical/com_configbox_quote_pricing.md). Storefront
-                         customers get it through the customer attribute "ConfigBox permissions". -->
-                    <resource id="Rovexo_Cbx::price_quotes" title="Price quotes" sortOrder="50">
-                    </resource>
-                    <!-- "See all recommendations": every recommendation from the conversations with the AI
-                         assistant (ConfigboxRecommendationWorkflow::isAdmin(), cbx docs/technical/
-                         com_configbox_recommendation_workflow.md). Granted to no role by the module: the people
-                         named in the settings see theirs without it, a role with all resources sees them all. -->
-                    <resource id="Rovexo_Cbx::recommendations" title="See all recommendations" sortOrder="60">
-                    </resource>
+                    <!-- CBX's permissions (Rovexo\CbxCore\Access\Permissions): `quotes:view` is
+                         Rovexo_Cbx::perm_quotes_view. "manage" counts for "view". CBX reads them from the role's
+                         rules (KenedoPlatformMagento2StaffRights), and its screen Permissions changes them; the
+                         areas a store's customization adds come in through Plugin\Acl\OwnAreas.
+                         cbx docs/technical/com_configbox_permissions.md -->
+                    <resource id="Rovexo_Cbx::perm_catalog_view" title="Catalogue: view" sortOrder="100"/>
+                    <resource id="Rovexo_Cbx::perm_catalog_manage" title="Catalogue: manage" sortOrder="110"/>
+                    <resource id="Rovexo_Cbx::perm_materials_view" title="Materials: view" sortOrder="120"/>
+                    <resource id="Rovexo_Cbx::perm_materials_manage" title="Materials: manage" sortOrder="130"/>
+                    <resource id="Rovexo_Cbx::perm_quotes_view" title="Quotes: view" sortOrder="140"/>
+                    <resource id="Rovexo_Cbx::perm_quotes_manage" title="Quotes: manage" sortOrder="150"/>
+                    <resource id="Rovexo_Cbx::perm_orders_view" title="Orders: view" sortOrder="160"/>
+                    <resource id="Rovexo_Cbx::perm_orders_manage" title="Orders: manage" sortOrder="170"/>
+                    <resource id="Rovexo_Cbx::perm_payments_view" title="Payments: view" sortOrder="180"/>
+                    <resource id="Rovexo_Cbx::perm_payments_manage" title="Payments: manage" sortOrder="190"/>
+                    <resource id="Rovexo_Cbx::perm_customers_view" title="Customers: view" sortOrder="200"/>
+                    <resource id="Rovexo_Cbx::perm_customers_manage" title="Customers: manage" sortOrder="210"/>
+                    <resource id="Rovexo_Cbx::perm_conversations_view" title="Conversations: view" sortOrder="220"/>
+                    <resource id="Rovexo_Cbx::perm_conversations_manage" title="Conversations: manage" sortOrder="230"/>
+                    <resource id="Rovexo_Cbx::perm_settings_view" title="Settings: view" sortOrder="240"/>
+                    <resource id="Rovexo_Cbx::perm_settings_manage" title="Settings: manage" sortOrder="250"/>
+                    <resource id="Rovexo_Cbx::perm_connections_view" title="Connections: view" sortOrder="260"/>
+                    <resource id="Rovexo_Cbx::perm_connections_manage" title="Connections: manage" sortOrder="270"/>
+                    <resource id="Rovexo_Cbx::perm_system_view" title="System: view" sortOrder="280"/>
+                    <resource id="Rovexo_Cbx::perm_system_manage" title="System: manage" sortOrder="290"/>
+                    <resource id="Rovexo_Cbx::perm_code_manage" title="PHP code: manage" sortOrder="300"/>
+                    <resource id="Rovexo_Cbx::perm_customers_approve" title="Approve accounts" sortOrder="310"/>
+                    <resource id="Rovexo_Cbx::perm_orders_approve" title="Approve AI agent orders" sortOrder="320"/>
+                    <resource id="Rovexo_Cbx::perm_quotes_price" title="Price quotes" sortOrder="330"/>
+                    <resource id="Rovexo_Cbx::perm_customers_privacy" title="Export and erase personal data" sortOrder="340"/>
                 </resource>
             </resource>
         </resources>

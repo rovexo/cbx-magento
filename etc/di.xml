@@ -72,6 +72,7 @@
                 <item name="configbox_cache_clear" xsi:type="object">Rovexo\Cbx\Console\ClearCacheCommand</item>
                 <item name="configbox_search_index" xsi:type="object">Rovexo\Cbx\Console\SearchIndexCommand</item>
                 <item name="configbox_charset" xsi:type="object">Rovexo\Cbx\Console\CharsetFixCommand</item>
+                <item name="configbox_company_members_link" xsi:type="object">Rovexo\Cbx\Console\LinkCompanyMembersCommand</item>
                 <item name="configbox_secrets_rotate" xsi:type="object">Rovexo\Cbx\Console\SecretsRotateCommand</item>
                 <item name="configbox_migrate" xsi:type="object">Rovexo\Cbx\Console\MigrateCommand</item>
                 <item name="configbox_migrate_unblock" xsi:type="object">Rovexo\Cbx\Console\MigrateUnblockCommand</item>
@@ -83,9 +84,16 @@
                 <item name="configbox_sysvar_set" xsi:type="object">Rovexo\Cbx\Console\SysvarSetCommand</item>
                 <item name="configbox_sysvar_list" xsi:type="object">Rovexo\Cbx\Console\SysvarListCommand</item>
                 <item name="configbox_generate_types" xsi:type="object">Rovexo\Cbx\Console\GenerateTypesCommand</item>
-                <item name="configbox_token_mint" xsi:type="object">Rovexo\Cbx\Console\TokenMintCommand</item>
-                <item name="configbox_token_list" xsi:type="object">Rovexo\Cbx\Console\TokenListCommand</item>
-                <item name="configbox_token_revoke" xsi:type="object">Rovexo\Cbx\Console\TokenRevokeCommand</item>
+                <item name="cbx_key_create" xsi:type="object">Rovexo\Cbx\Console\KeyCreateCommand</item>
+                <item name="cbx_key_list" xsi:type="object">Rovexo\Cbx\Console\KeyListCommand</item>
+                <item name="cbx_key_revoke" xsi:type="object">Rovexo\Cbx\Console\KeyRevokeCommand</item>
+                <item name="cbx_key_permissions" xsi:type="object">Rovexo\Cbx\Console\KeyPermissionsCommand</item>
+                <item name="cbx_key_server" xsi:type="object">Rovexo\Cbx\Console\KeyServerCommand</item>
+                <!-- The names the key commands had before: each says the one of today (ConfigboxCliHelper::RETIRED_COMMANDS) -->
+                <item name="configbox_token_mint" xsi:type="object">Rovexo\Cbx\Console\Retired\TokenMint</item>
+                <item name="configbox_token_list" xsi:type="object">Rovexo\Cbx\Console\Retired\TokenList</item>
+                <item name="configbox_token_revoke" xsi:type="object">Rovexo\Cbx\Console\Retired\TokenRevoke</item>
+                <item name="configbox_token_scopes" xsi:type="object">Rovexo\Cbx\Console\Retired\TokenScopes</item>
                 <item name="configbox_api_export" xsi:type="object">Rovexo\Cbx\Console\ApiExportCommand</item>
                 <item name="configbox_mcp" xsi:type="object">Rovexo\Cbx\Console\McpCommand</item>
                 <item name="configbox_chatadvisor_analyze" xsi:type="object">Rovexo\Cbx\Console\ChatAdvisorAnalyzeCommand</item>
@@ -100,10 +108,10 @@
                 <item name="configbox_custom" xsi:type="object">Rovexo\Cbx\Console\CustomCommand</item>
                 <item name="configbox_client_create" xsi:type="object">Rovexo\Cbx\Console\ClientCreateCommand</item>
                 <item name="configbox_engine_status" xsi:type="object">Rovexo\Cbx\Console\EngineStatusCommand</item>
+                <item name="configbox_customization_check" xsi:type="object">Rovexo\Cbx\Console\CustomizationCheckCommand</item>
                 <item name="configbox_materials_sync" xsi:type="object">Rovexo\Cbx\Console\MaterialsSyncCommand</item>
                 <item name="configbox_materials_verify" xsi:type="object">Rovexo\Cbx\Console\MaterialsVerifyCommand</item>
                 <item name="configbox_punchout_account" xsi:type="object">Rovexo\Cbx\Console\PunchoutAccountCommand</item>
-                <item name="configbox_token_scopes" xsi:type="object">Rovexo\Cbx\Console\TokenScopesCommand</item>
                 <item name="configbox_agentlog_prune" xsi:type="object">Rovexo\Cbx\Console\AgentLogPruneCommand</item>
                 <item name="configbox_agentlog_link" xsi:type="object">Rovexo\Cbx\Console\AgentLogLinkCommand</item>
                 <item name="configbox_sampledata_seed" xsi:type="object">Rovexo\Cbx\Console\SampleDataSeedCommand</item>
@@ -115,6 +123,7 @@
                 <item name="configbox_licence_refresh" xsi:type="object">Rovexo\Cbx\Console\LicenceRefreshCommand</item>
                 <item name="configbox_licence_dev_install" xsi:type="object">Rovexo\Cbx\Console\LicenceDevInstallCommand</item>
                 <item name="configbox_recommendations_remind" xsi:type="object">Rovexo\Cbx\Console\RecommendationsRemindCommand</item>
+                <item name="configbox_translation_run" xsi:type="object">Rovexo\Cbx\Console\TranslationRunCommand</item>
             </argument>
         </arguments>
     </type>
@@ -142,12 +151,22 @@
     <type name="Magento\Multishipping\Model\Checkout\Type\Multishipping">
         <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Multishipping\OrderBlockerCreateOrders"/>
     </type>
+    <!-- The permissions of the areas a store's customization adds, in Magento's tree of ACL resources -->
+    <!-- Magento's cached list of roles older than its rules: cleared and built once more (Plugin\Acl\StaleRoleList) -->
+    <type name="Magento\Framework\Acl\Builder">
+        <plugin name="rovexo_cbx_stale_role_list" type="Rovexo\Cbx\Plugin\Acl\StaleRoleList" />
+    </type>
+    <type name="Magento\Framework\Acl\AclResource\Provider">
+        <plugin name="rovexo_cbx_own_permission_areas" type="Rovexo\Cbx\Plugin\Acl\OwnAreas" />
+    </type>
     <type name="Magento\Customer\Api\AccountManagementInterface">
         <plugin name="rovexo_cbx_second_signin_step" type="Rovexo\Cbx\Plugin\Customer\SecondSignInStep"/>
         <!-- A password chosen with a mailed link proves the address of an account made on the way. -->
         <plugin name="rovexo_cbx_silent_account_confirmed" type="Rovexo\Cbx\Plugin\Customer\SilentAccountConfirmed"/>
         <!-- A new password ends the other sessions, not the one that set it (Model\Customer\SessionCutoff). -->
         <plugin name="rovexo_cbx_session_cutoff_keeps_own" type="Rovexo\Cbx\Plugin\Customer\SessionCutoffKeepsOwn"/>
+        <!-- When a customer's password was set, for whoever answers a request for help with the sign-in -->
+        <plugin name="rovexo_cbx_password_change_noted" type="Rovexo\Cbx\Plugin\Customer\PasswordChangeNoted"/>
     </type>
     <type name="Rovexo\Cbx\Model\Customer\SessionCutoff">
         <arguments>
@@ -172,7 +191,28 @@
                 <item name="dashboardQueue" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\DashboardQueue</item>
                 <item name="builderCache" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\BuilderCache</item>
                 <item name="shopHosts" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\ShopHosts</item>
+                <item name="hostOrderTotals" xsi:type="string">Rovexo\Cbx\Model\ComponentObserver\HostOrderTotals</item>
             </argument>
         </arguments>
     </type>
+    <virtualType name="Rovexo\Cbx\Console\Retired\TokenMint" type="Rovexo\Cbx\Console\RetiredCommand">
+        <arguments>
+            <argument name="name" xsi:type="string">configbox:token:mint</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Rovexo\Cbx\Console\Retired\TokenList" type="Rovexo\Cbx\Console\RetiredCommand">
+        <arguments>
+            <argument name="name" xsi:type="string">configbox:token:list</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Rovexo\Cbx\Console\Retired\TokenRevoke" type="Rovexo\Cbx\Console\RetiredCommand">
+        <arguments>
+            <argument name="name" xsi:type="string">configbox:token:revoke</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Rovexo\Cbx\Console\Retired\TokenScopes" type="Rovexo\Cbx\Console\RetiredCommand">
+        <arguments>
+            <argument name="name" xsi:type="string">configbox:token:scopes</argument>
+        </arguments>
+    </virtualType>
 </config>

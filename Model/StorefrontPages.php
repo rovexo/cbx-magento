@@ -9,7 +9,7 @@ namespace Rovexo\Cbx\Model;
  *
  * A page is offered while the store has its feature switched on - the same switches ConfigboxSetupMenu reads
  * on the other platforms. They are store settings, the same for every visitor, so the links can stay in the
- * full page cache. Staff pages (Approvals, Quotes) are not here: see StaffPages.
+ * full page cache. The staff's pages (Approvals, Quotes) are not here: they are for the store's staff.
  */
 class StorefrontPages
 {

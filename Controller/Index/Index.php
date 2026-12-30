@@ -4,13 +4,19 @@
 namespace Rovexo\Cbx\Controller\Index;
 
 use Exception;
-use KenedoController;
-use KenedoObserver;
 use KenedoPlatform;
 use KRequest;
 use Magento\Framework\App\Action\Action;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Controller\ResultInterface;
+use Rovexo\Cbx\Host\MagentoDelivery;
+use Rovexo\CbxCore\Cbx;
+use Rovexo\CbxCore\Framework\Http\CapturedResponse;
+use Rovexo\CbxCore\Framework\Http\FileResponse;
+use Rovexo\CbxCore\Framework\Http\RedirectResponse;
+use Rovexo\CbxCore\Framework\Http\Request;
+use Rovexo\CbxCore\Framework\Http\ResponseDelivery;
+use Rovexo\CbxCore\Framework\Kernel;
 
 /**
  * Class Index
@@ -55,6 +61,7 @@ class Index extends Action
         $outputMode = KenedoPlatform::p()->getOutputMode();
 
         if ($outputMode == 'view_only' || $outputMode == 'in_html_doc') {
+            // The delivery sends the answer and ends the process; a refusal comes back as text
             KenedoPlatform::p()->echoOutput($this->getOutput());
         } else {
             // A ConfigBox page inside the store's own page: header, navigation, footer, the theme.
@@ -76,7 +83,7 @@ class Index extends Action
             if ($block) {
                 $block->setText($output);
             }
-            $title = trim((string) KenedoPlatform::p()->getDocumentTitle());
+            $title = trim((string) \Rovexo\CbxCore\Cbx::get(\Rovexo\CbxCore\Framework\Platform\Document::class)->getDocumentTitle());
             // A page with a heading of its own shows no second one: Magento's (page.main.title, which prints
             // whatever title is set) goes. Where the view named no document title, its heading is the title.
             if (preg_match('#<h1\b[^>]*>(.*?)</h1>#is', (string) $output, $heading)) {
@@ -88,89 +95,67 @@ class Index extends Action
             if ($title !== '') {
                 $this->_view->getPage()->getConfig()->getTitle()->set($title);
             }
+            // A page ConfigBox keeps out of every cache (no-store: the staff sign-in, Approvals, a one-time token
+            // page) is nothing for a search engine either: Magento's head would say INDEX,FOLLOW, the store's default
+            if ($this->isNoStore()) {
+                $this->_view->getPage()->getConfig()->setRobots('NOINDEX,NOFOLLOW');
+            }
             $this->_view->renderLayout();
         }
     }
 
     /**
-     * Get output from CB library
+     * @return bool Whether ConfigBox sent Cache-Control: no-store for this page
+     */
+    protected function isNoStore()
+    {
+        foreach (headers_list() as $header) {
+            if (stripos($header, 'cache-control:') === 0 && stripos($header, 'no-store') !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Runs the task the request names through CBX's kernel. An answer that leaves on its own (a redirect, a file, an XHR's answer, a
+     * public document) is sent by the delivery, which ends the process; a page comes back as the body for Magento's layout.
      *
-     * @return false|string
+     * @return string
      * @throws Exception
      */
     protected function getOutput()
     {
-        // Figure out which task of which controller to execute from request
-        $component = KRequest::getKeyword('option', 'com_configbox');
-        $controllerName = KRequest::getKeyword('controller', '');
-        $viewName = KRequest::getKeyword('view', '');
-        $task = KRequest::getKeyword('task', 'display');
-
-        $output = "";
-
-        if ($controllerName || $viewName) {
-            $className = KenedoController::getControllerClass(
-                $component,
-                $controllerName,
-                $viewName
-            );
-            // An unknown controller or view is a 404, as the shared dispatcher (configbox.php) answers on
-            // the other platforms - not an exception that Magento turns into a 500 and an error report
-            // for every scanner probing ?controller=... (and since 4.0.2 the test-automation controller
-            // is absent from release packages). Magento answers NotFoundException with its noroute page.
-            if (!KenedoController::controllerExists($className)) {
-                throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'));
+        try {
+            $response = Cbx::get(Kernel::class)->handle(Cbx::get(Request::class));
+        } catch (\Exception $e) {
+            // What the kernel throws on is a page's failure (a call, view_only, gets its answer as problem+json from the kernel)
+            $status = (int) $e->getCode();
+            // A view or task that answers "not here" (the dealer locator while it is switched off, a record that does not exist, a
+            // controller or view a visitor typed): Magento's noroute page, not a 500 and an error report. "Task not found." stays
+            // ConfigBox's own answer.
+            if ($status === 404 && strpos($e->getMessage(), 'Task not found.') !== 0) {
+                throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'), $e);
             }
-            $controller = KenedoController::getController($className);
-
-            // Start a new output buffer
-            ob_start();
-
-            // Execute the task. A view or task that answers "not here" throws code 404 (the dealer locator
-            // while it is switched off, a record that does not exist): Magento's noroute page, as the shared
-            // dispatcher answers on the other platforms - not a 500 and an error report.
-            try {
-                $controller->execute($task);
-            } catch (\Exception $e) {
-                ob_end_clean();
-                // "Task not found." stays ConfigBox's own answer (the shared dispatcher treats it apart too).
-                $status = (int) $e->getCode();
-                // A call (view_only: every XHR and /cbx-api/) gets any refusal as problem+json with its status, as the
-                // shared dispatcher answers on the other platforms (an unknown task, a record that is not there).
-                if ($status >= 400 && $status < 500 && KenedoPlatform::p()->getOutputMode() === 'view_only') {
-                    return $this->refusal($status, $e->getMessage());
-                }
-                if ($status === 404 && strpos($e->getMessage(), 'Task not found.') !== 0) {
-                    throw new \Magento\Framework\Exception\NotFoundException(__('Page not found.'), $e);
-                }
-                // A task the visitor may not run (abortUnauthorized(): an admin controller's form, store or
-                // delete) is a refusal, not a fault: 401/403 - not a 500 and an error report with the stack trace.
-                if ($status === 401 || $status === 403) {
-                    return $this->refusal($status, $e->getMessage());
-                }
-                throw $e;
+            // A task the visitor may not run (abortUnauthorized(): an admin controller's form, store or delete) is a refusal, not a
+            // fault: 401/403 - not a 500 and an error report with the stack trace.
+            if ($status === 401 || $status === 403) {
+                return $this->refusal($status, $e->getMessage());
             }
-
-            // Get the output so far in a variable
-            $output = ob_get_clean();
-
-            // Redirect if a task handler has set a redirectUrl
-            if ($controller->redirectUrl) {
-                $controller->redirect();
-            } else {
-                // Send output through observers
-                KenedoObserver::triggerEvent('onBeforeRender', [&$output]);
-
-                // Render the output
-                $output = KenedoPlatform::p()->getRenderedOutput($output);
-
-                // Restore error handler to give the platform a normal environment
-                KenedoPlatform::p()->restoreErrorHandler();
-                KenedoPlatform::p()->restoreExceptionHandler();
-            }
+            throw $e;
         }
 
-        return $output;
+        $delivery = Cbx::get(ResponseDelivery::class);
+
+        if (!$delivery instanceof MagentoDelivery || KenedoPlatform::p()->getOutputMode() !== Request::OUTPUT_PAGE
+            || $response instanceof RedirectResponse || $response instanceof FileResponse
+            || ($response instanceof CapturedResponse && $response->isComplete())) {
+            $delivery->deliver($response);
+
+            return '';
+        }
+
+        return $delivery->takePage($response);
     }
 
     /**

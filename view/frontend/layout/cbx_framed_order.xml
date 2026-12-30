@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+    A Magento order page inside the frame of ConfigBox's customer area (Observer\FramedOrderPage): the order and what
+    Magento shows with it, without the shop's header, navigation, footer and account sidebar. A theme can bring a file
+    of this name to change what stays.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="1column"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <attribute name="class" value="cbx-framed-order"/>
+        <referenceContainer name="header.container" remove="true"/>
+        <referenceContainer name="page.top" remove="true"/>
+        <referenceContainer name="footer-container" remove="true"/>
+        <referenceBlock name="copyright" remove="true"/>
+        <referenceContainer name="sidebar.main" remove="true"/>
+        <referenceContainer name="sidebar.additional" remove="true"/>
+        <referenceBlock name="customer_account_navigation" remove="true"/>
+        <referenceBlock name="authentication-popup" remove="true"/>
+        <referenceBlock name="cookie_notices" remove="true"/>
+    </body>
+</page>

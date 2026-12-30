@@ -5,7 +5,11 @@ namespace Rovexo\Cbx\Model\Search;
 use Magento\Catalog\Model\ResourceModel\Product\Action as ProductAction;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Eav\Model\Config as EavConfig;
+use Magento\Catalog\Model\Product;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\ObjectManager;
+use Magento\Framework\Event\ManagerInterface as EventManager;
+use Magento\Framework\Indexer\CacheContext;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -21,6 +25,10 @@ use Rovexo\Cbx\Setup\Patch\Data\AddCbxSearchTextAttribute;
  * with "Update by Schedule" the attribute table's changelog lists the products and the next indexer run (cron's
  * indexer_update_all_views) re-reads only them; with "Update on Save" Catalog Search re-reads them at once. Nothing
  * here rebuilds the whole index.
+ *
+ * The pages that list those products (search results, categories, the product's own) are then taken out of Magento's
+ * page cache by their product tags (clean_cache_by_tags), as a product save does: otherwise a search page cached
+ * before a product went off sale would still list it until the cache expires.
  *
  * Called by KenedoPlatformMagento2::updateSearchIndex() at the end of every request that changed ConfigBox's
  * catalog (ObserverSearchIndex, ConfigboxSearchIndexHelper::flushPendingUpdates()), and by
@@ -49,14 +57,22 @@ class SiteSearchAdapter
 
     protected $logger;
 
+    protected $cacheContext;
+
+    protected $eventManager;
+
     public function __construct(
         CollectionFactory $collectionFactory,
         ProductAction $productAction,
         StoreManagerInterface $storeManager,
         ScopeConfigInterface $scopeConfig,
         EavConfig $eavConfig,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        ?CacheContext $cacheContext = null,
+        ?EventManager $eventManager = null
     ) {
+        $this->cacheContext = $cacheContext ?? ObjectManager::getInstance()->get(CacheContext::class);
+        $this->eventManager = $eventManager ?? ObjectManager::getInstance()->get(EventManager::class);
         $this->collectionFactory = $collectionFactory;
         $this->productAction = $productAction;
         $this->storeManager = $storeManager;
@@ -108,7 +124,24 @@ class SiteSearchAdapter
             }
         }
 
+        $this->cleanPages(array_keys($magentoIds));
+
         return true;
+    }
+
+    /**
+     * Takes the pages that show these Magento products out of the page cache (built-in and Varnish alike).
+     *
+     * @param int[] $magentoIds
+     */
+    protected function cleanPages(array $magentoIds): void
+    {
+        try {
+            $this->cacheContext->registerEntities(Product::CACHE_TAG, $magentoIds);
+            $this->eventManager->dispatch('clean_cache_by_tags', ['object' => $this->cacheContext]);
+        } catch (\Throwable $e) {
+            $this->logger->warning('ConfigBox could not clean the page cache of products ' . implode(', ', $magentoIds) . ': ' . $e->getMessage());
+        }
     }
 
     /**

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+    The one column the module adds to Magento's own tables (ConfigBox's tables are made by ConfigBox's updates).
+
+    sales_order.cbx_placed_in_admin: 1 for an order that the store's staff placed for a customer in Magento's back office
+    (Sales > Orders > Create New Order, Observer\PlacedInAdmin). Such an order is not the customer's own: an employee's
+    monthly order limit leaves it out, as ConfigBox counts the orders a person made (Model\ComponentObserver\HostOrderTotals).
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="sales_order">
+        <column xsi:type="smallint" name="cbx_placed_in_admin" unsigned="true" nullable="false" default="0"
+                comment="ConfigBox: placed by the store's staff in the back office"/>
+    </table>
+</schema>

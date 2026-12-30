@@ -53,6 +53,11 @@
     <type name="Magento\Customer\Block\Account\AuthenticationPopup">
         <plugin name="rovexo_cbx_login_page" type="Rovexo\Cbx\Plugin\Customer\LoginPagePopup"/>
     </type>
+    <!-- ConfigBox's refusal of an Ajax Add to Cart goes to the customer in that answer's message cookie: Magento's session
+         would lose it to a cacheable answer of the same page (Plugin\Checkout\CartAddRefusalCookie). -->
+    <type name="Magento\Checkout\Controller\Cart\Add">
+        <plugin name="rovexo_cbx_refusal_cookie" type="Rovexo\Cbx\Plugin\Checkout\CartAddRefusalCookie"/>
+    </type>
     <type name="Magento\Checkout\Block\Onepage\Link">
         <plugin name="rovexo_cbx_order_blocker" type="Rovexo\Cbx\Plugin\Checkout\OrderBlockerStorefront"/>
         <plugin name="rovexo_cbx_punchout" type="Rovexo\Cbx\Plugin\Checkout\PunchoutCartExit" sortOrder="20"/>
@@ -109,5 +114,16 @@
     <!-- An open product builder's pages are not cacheable (Model\Builder\Presence). -->
     <type name="Magento\Framework\View\Layout">
         <plugin name="rovexo_cbx_builder_not_cacheable" type="Rovexo\Cbx\Plugin\Layout\BuilderNotCacheable"/>
+    </type>
+    <!--
+        Magento's order view also for a company colleague, inside the frame of ConfigBox's customer area, and only
+        to look (Plugin\Sales\ColleagueOrderView).
+    -->
+    <type name="Magento\Sales\Controller\AbstractController\OrderViewAuthorizationInterface">
+        <plugin name="rovexo_cbx_colleague_order_view" type="Rovexo\Cbx\Plugin\Sales\ColleagueOrderView"/>
+    </type>
+    <!-- ...and no "Reorder" on it: looking is all a colleague may do -->
+    <type name="Magento\Sales\Helper\Reorder">
+        <plugin name="rovexo_cbx_colleague_reorder" type="Rovexo\Cbx\Plugin\Sales\ColleagueReorder"/>
     </type>
 </config>

@@ -31,5 +31,6 @@ class Rest
     ) {
         $kenedo = new KenedoLoader();
         $kenedo->initKenedo();
+        \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
     }
 }

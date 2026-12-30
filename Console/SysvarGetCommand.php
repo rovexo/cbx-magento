@@ -11,7 +11,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * `configbox:sysvar:get` — read a value from the ConfigBox system-vars store.
  *
- * The system-vars store (#__configbox_system_vars) is low-level internal bookkeeping (update version,
+ * The system-vars store (#__cbx_system_vars) is low-level internal bookkeeping (update version,
  * failed-update flag, last cleanup time...). For admin-configurable settings use `configbox:config:*`.
  *
  * @category Rovexo

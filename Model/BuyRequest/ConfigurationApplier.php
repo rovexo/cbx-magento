@@ -58,10 +58,33 @@ class ConfigurationApplier
      */
     protected $_buyingOptions;
 
-    public function __construct(Prepare $prepare, BuyingOptions $buyingOptions)
+    /** @var RefusalNote */
+    protected $_refusalNote;
+
+    public function __construct(Prepare $prepare, BuyingOptions $buyingOptions, ?RefusalNote $refusalNote = null)
     {
         $this->_prepare = $prepare;
         $this->_buyingOptions = $buyingOptions;
+        $this->_refusalNote = $refusalNote
+            ?? \Magento\Framework\App\ObjectManager::getInstance()->get(RefusalNote::class);
+    }
+
+    /**
+     * ConfigBox says no to this product in the cart: the exception the cart controller turns into its message, and
+     * the same text noted for the controller's answer (Plugin\Checkout\CartAddRefusalCookie), so that the customer
+     * gets the reason even where Magento's session would lose it.
+     *
+     * @param \Magento\Framework\Phrase $reason
+     * @param \Throwable|null $previous
+     *
+     * @return LocalizedException
+     */
+    protected function refusal(\Magento\Framework\Phrase $reason, ?\Throwable $previous = null): LocalizedException
+    {
+        $refusal = new LocalizedException($reason, $previous instanceof \Exception ? $previous : null);
+        $this->_refusalNote->note((string) $refusal->getMessage());
+
+        return $refusal;
     }
 
     /**
@@ -131,7 +154,7 @@ class ConfigurationApplier
             // stops. A LocalizedException is what the cart controller turns into a message on
             // the page, instead of the generic "we can't add this item".
             if (\ConfigboxPermissionHelper::canUseConfigurator() == false) {
-                throw new LocalizedException(__('Please sign in to order a configured product.'));
+                throw $this->refusal(__('Please sign in to order a configured product.'));
             }
 
             $requestData = $request->getData();
@@ -144,7 +167,7 @@ class ConfigurationApplier
             if ($intoCart) {
                 $buying = $this->_buyingOptions->forProduct((int) $configuration->getProductId(), $customerId);
                 if (!$buying->mayOrder) {
-                    throw new LocalizedException(__($buying->orderBlocker));
+                    throw $this->refusal(__($buying->orderBlocker));
                 }
             }
 
@@ -167,7 +190,7 @@ class ConfigurationApplier
             try {
                 KenedoModel::getModel('ConfigboxModelCartposition')->editPosition($positionId, ['finished' => 1]);
             } catch (\KenedoValidationException $e) {
-                throw new LocalizedException(new \Magento\Framework\Phrase($e->getMessage()), $e);
+                throw $this->refusal(new \Magento\Framework\Phrase($e->getMessage()), $e);
             }
         }
     }
@@ -236,7 +259,7 @@ class ConfigurationApplier
      * under load, 2026-12-23).
      *
      * @param Product     $product   Product being added
-     * @param string|null $submitted Option value carried by the buy request, if any
+     * @param string|array|null $submitted Option value carried by the buy request (an array in a reorder's), if any
      * @param Quote|null  $quote     The cart it goes into, where known
      * @param int         $optionId  The product's ConfigBox option
      *
@@ -252,6 +275,34 @@ class ConfigurationApplier
         $submittedConfig = $this->_decodeSubmitted($submitted);
         $selections = !empty($submittedConfig['selections']) ? $submittedConfig['selections'] : [];
         $submittedPositionId = isset($submittedConfig['position_id']) ? $submittedConfig['position_id'] : null;
+
+        // The configuration of the page the visitor adds from: the product page's field carries its number only
+        // (configbox/m2), never selections - a stored value (wishlist, reorder, Edit) goes the way below as before.
+        // A visitor with several product pages open has one configuration per page, and the session names only the
+        // one used last, so the page's own counts where it is the visitor's (ConfigboxModelCartposition::
+        // userOwnsPosition()) and of this product: still open, it goes into the cart itself; already in the cart
+        // (finished), a new one is made from it - the page was added once more. Anybody else's number counts as
+        // absent.
+        if (!$selections && $submittedPositionId && (int) $submittedPositionId !== (int) $sessionPositionId
+            && $positionModel->userOwnsPosition((int) $submittedPositionId)) {
+            $cbProductId = (int) $this->_prepare->getCbProductId($product->getId());
+            // The model is shared and getPosition() gives what it loaded first in the request, whatever number is
+            // asked: forgotten before, so that this one is read, and after, so that nobody else gets it
+            $positionModel->forgetMemoizedData();
+            $submittedPosition = $positionModel->getPosition((int) $submittedPositionId);
+            $positionModel->forgetMemoizedData();
+            if ($submittedPosition && (int) $submittedPosition->id === (int) $submittedPositionId
+                && (int) $submittedPosition->prod_id === $cbProductId) {
+                if (empty($submittedPosition->finished)) {
+                    return (int) $submittedPositionId;
+                }
+                return $this->createPositionWith(
+                    $this->_ensureCartId(),
+                    $cbProductId,
+                    ConfigboxConfiguration::getInstance((int) $submittedPositionId)->getSelections(false)
+                );
+            }
+        }
 
         // A replay is a buy request that carries a real configuration belonging to a DIFFERENT
         // position than the one the configurator is currently bound to. Magento's "Edit"
@@ -339,7 +390,7 @@ class ConfigurationApplier
      * The ConfigBox cart to add a position to, creating one — and the user it belongs to — if
      * this session has none yet.
      *
-     * `#__configbox_carts.user_id` is a foreign key onto `#__configbox_users`, so a cart cannot
+     * `#__cbx_carts.user_id` is a foreign key onto `#__cbx_users`, so a cart cannot
      * be created before a ConfigBox user exists. On the storefront one always does by this
      * point: opening the configurator runs ensureProperCartEnvironment(), which makes a
      * temporary user. A REPLAYED buy request has been through no such page — a customer
@@ -380,21 +431,31 @@ class ConfigurationApplier
     /**
      * Decode a submitted option value, if it holds a real stored configuration.
      *
-     * The storefront submits a placeholder string for this option, so anything that is not a
-     * JSON object carrying a `selections` map is ignored — only a value that came out of a
-     * previously stored configuration is ever replayed.
+     * The storefront submits the page's configuration number (`{"position_id": n}`, or a placeholder
+     * string from a component before 4.1.2). Only a JSON object carrying a `selections` map, a value that
+     * came out of a previously stored configuration, is ever replayed.
      *
-     * @param string|null $submitted Option value carried by the buy request
+     * @param string|array|null $submitted Option value carried by the buy request (an array in a reorder's)
      *
      * @return array Decoded configuration, empty when there is nothing to replay
      */
     protected function _decodeSubmitted($submitted)
     {
-        if (!is_string($submitted) || $submitted === '') {
+        // A reorder's buy request holds the order's option value already unserialized (Magento's
+        // OrderInfoBuyRequestGetter puts the order item's option_value in place of the string)
+        if (is_array($submitted)) {
+            $decoded = $submitted;
+        } elseif (!is_string($submitted) || $submitted === '') {
             return [];
+        } else {
+            $decoded = json_decode($submitted, true);
         }
 
-        $decoded = json_decode($submitted, true);
+        // The page's own configuration, by its number only (configbox/m2 writes {"position_id": n} into the field):
+        // nothing to replay, see _resolvePositionId() for whose it may be
+        if (is_array($decoded) && empty($decoded['selections']) && !empty($decoded['position_id']) && is_numeric($decoded['position_id'])) {
+            return ['position_id' => (int) $decoded['position_id'], 'selections' => []];
+        }
 
         if (!is_array($decoded) || empty($decoded['selections']) || !is_array($decoded['selections'])) {
             return [];
@@ -521,6 +582,10 @@ class ConfigurationApplier
      */
     protected function _buildConfigInfo(Product $product, $positionId, ConfigboxConfiguration $configuration)
     {
+        // The line's own Magento product decides the tax of its prices, not the product page seen last: a store may sell one
+        // ConfigBox product as two Magento products (Model\Pricing\HostProductNote)
+        (new \Rovexo\Cbx\Model\Pricing\HostProductNote())->note((int) $configuration->getProductId(), (int) $product->getId());
+
         $positionModel = KenedoModel::getModel('ConfigboxModelCartposition');
         $positionModel->setId($positionId, false);
         $positionDetails = $positionModel->getPositionDetails();

@@ -119,7 +119,7 @@ class ConversationHostOrder implements ObserverInterface
             $connection = $this->resource->getConnection();
             return (bool) $connection->fetchOne(
                 $connection->select()
-                    ->from($this->resource->getTableName('configbox_chat_conversation_documents'), 'id')
+                    ->from($this->resource->getTableName('cbx_chat_conversation_documents'), 'id')
                     ->where('host_order_ref = ?', $number)
                     ->limit(1)
             );

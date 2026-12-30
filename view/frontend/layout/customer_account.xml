@@ -2,8 +2,8 @@
 <!--
     The customer account's navigation: "Account security" - ConfigBox's Account page: "Your data" (the GDPR data
     download) on every store, the authenticator app, backup codes and passkeys where the store offers them (without
-    those the link reads "Your data"). And "Approvals" / "Quotes" for customers
-    with that permission (Block\Account\StaffPageLink).
+    those the link reads "Your data"). No link to Approvals or Quotes: since CBX 4.2 a customer has no right there, the
+    staff signs in on those pages with their admin user.
 -->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
@@ -13,20 +13,6 @@
                     <argument name="label" xsi:type="string" translate="true">Account security</argument>
                     <argument name="path" xsi:type="string">configbox/index/index</argument>
                     <argument name="sortOrder" xsi:type="number">125</argument>
-                </arguments>
-            </block>
-            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-account-approvals-link">
-                <arguments>
-                    <argument name="staff_page" xsi:type="string">approvals</argument>
-                    <argument name="path" xsi:type="string">configbox/index/index</argument>
-                    <argument name="sortOrder" xsi:type="number">124</argument>
-                </arguments>
-            </block>
-            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-account-quote-pricing-link">
-                <arguments>
-                    <argument name="staff_page" xsi:type="string">quote_pricing</argument>
-                    <argument name="path" xsi:type="string">configbox/index/index</argument>
-                    <argument name="sortOrder" xsi:type="number">123</argument>
                 </arguments>
             </block>
         </referenceBlock>

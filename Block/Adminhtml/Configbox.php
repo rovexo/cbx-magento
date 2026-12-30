@@ -2,9 +2,12 @@
 
 namespace Rovexo\Cbx\Block\Adminhtml;
 
+use Rovexo\Cbx\Host\MagentoDelivery;
+use Rovexo\CbxCore\Cbx;
+use Rovexo\CbxCore\Framework\Http\Request;
+use Rovexo\CbxCore\Framework\Http\ResponseDelivery;
+use Rovexo\CbxCore\Framework\Kernel;
 use Exception;
-use KenedoController;
-use KenedoObserver;
 use KenedoPlatform;
 use KRequest;
 use Magento\Framework\View\Element\Template;
@@ -22,6 +25,9 @@ class Configbox extends Template
 {
     public $output;
 
+    /** @var int The status ConfigBox refused the screen with, 0 when it did not */
+    protected $refusedStatus = 0;
+
     /**
      * Override _prepareLayout()
      *
@@ -31,6 +37,7 @@ class Configbox extends Template
     // phpcs:ignore
     protected function _prepareLayout()
     {
+        $this->refusedStatus = 0;
 
         $ionCubeOk = true;
         // Running the PLAINTEXT engine sources (a dev box on xdebug instead of ionCube)? Then no
@@ -71,57 +78,35 @@ class Configbox extends Template
             return $this;
         }
 
-        // Figure out which task of which controller to execute from the request
-        $component = KRequest::getKeyword('option', 'com_configbox');
-        $controllerName = KRequest::getKeyword('controller', '');
-        $viewName = KRequest::getKeyword('view', '');
-        $task = KRequest::getKeyword('task', 'display');
-
-        if ($controllerName || $viewName) {
-            $className = KenedoController::getControllerClass(
-                $component,
-                $controllerName,
-                $viewName
-            );
-            $controller = KenedoController::getController($className);
-
-            // Start a new output buffer
-            ob_start();
-
-            // Execute the task
-            try {
-                $controller->execute($task);
-            } catch (Exception $e) {
-                // ConfigBox refuses a screen with a 403 and a text for the user. Any other error is Magento's.
-                if ($e->getCode() !== 403) {
-                    ob_end_clean();
-                    throw $e;
-                }
-                // In production mode Magento would show its general error page instead of the text.
-                ob_clean();
-                echo '<div class="message message-error error"><div>'
-                    . $this->escapeHtml($e->getMessage()) . '</div></div>';
+        try {
+            $response = Cbx::get(Kernel::class)->handle(Cbx::get(Request::class));
+        } catch (Exception $e) {
+            // ConfigBox refuses a screen with 403 (may not), 401 (not signed in for it) or 404 (no such record, or not
+            // theirs), and a text for the user. Any other error is Magento's. The page answers with that status
+            // (Controller\Adminhtml\Admin\Index takes it from getRefusedStatus()), as on Joomla and WordPress.
+            if (!in_array((int) $e->getCode(), [401, 403, 404], true)) {
+                throw $e;
             }
+            $this->refusedStatus = (int) $e->getCode();
+            // In production mode Magento would show its general error page instead of the text.
+            $this->output = '<div class="message message-error error"><div>'
+                . $this->escapeHtml($e->getMessage()) . '</div></div>';
 
-            // Get the output so far in a variable
-            $output = ob_get_clean();
-
-            // Redirect if a task handler has set a redirectUrl
-            if ($controller->redirectUrl) {
-                $controller->redirect();
-            } else {
-                // Send output through observers
-                KenedoObserver::triggerEvent('onBeforeRender', [&$output]);
-
-                // Render the output
-                $this->output = KenedoPlatform::p()->getRenderedOutput($output);
-
-                // Restore error handler to give the platform a normal environment
-                KenedoPlatform::p()->restoreErrorHandler();
-                KenedoPlatform::p()->restoreExceptionHandler();
-
-            }
+            return $this;
         }
+
+        $delivery = Cbx::get(ResponseDelivery::class);
+
+        // A redirect, a file, a task that ended the request: they leave on their own
+        if (!$delivery instanceof MagentoDelivery || $response instanceof \Rovexo\CbxCore\Framework\Http\RedirectResponse
+            || $response instanceof \Rovexo\CbxCore\Framework\Http\FileResponse
+            || ($response instanceof \Rovexo\CbxCore\Framework\Http\CapturedResponse && $response->isComplete())) {
+            $delivery->deliver($response);
+
+            return $this;
+        }
+
+        $this->output = $delivery->takePage($response);
 
         return $this;
     }
@@ -185,6 +170,14 @@ class Configbox extends Template
      *
      * @return string
      */
+    /**
+     * @return int The status ConfigBox refused the screen with (401, 403, 404), 0 when it did not refuse it
+     */
+    public function getRefusedStatus()
+    {
+        return (int) $this->refusedStatus;
+    }
+
     // phpcs:ignore
     protected function _toHtml()
     {

@@ -26,6 +26,7 @@ class RunDueJobs
     {
         try {
             (new KenedoLoader())->initKenedo();
+            \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             $ran = \ConfigboxScheduledJobsHelper::runDue(self::TRIGGER);
             if ($ran) {
                 \KLog::log('Magento cron ran ConfigBox jobs: ' . implode(', ', $ran), 'debug');

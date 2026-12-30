@@ -48,6 +48,41 @@ class InitKenedo implements ObserverInterface
         $this->componentObservers = $componentObservers;
     }
 
+    /** @var bool Whether the observers are registered in this request already */
+    protected static $registered = false;
+
+    /**
+     * The module's ConfigBox observers, for every way ConfigBox boots - not only a page's (controller_action_predispatch):
+     * REST calls, cron, the command line and plugins boot ConfigBox themselves and call this right after initKenedo().
+     * Without it Magento's REST checkout, say, would check an employee's monthly limit without the orders of Magento's own
+     * checkout (Model\ComponentObserver\HostOrderTotals). Once per request.
+     *
+     * @return void
+     */
+    public static function registerComponentObservers()
+    {
+        if (self::$registered || !class_exists('KenedoObserver')) {
+            return;
+        }
+        \Magento\Framework\App\ObjectManager::getInstance()->get(self::class)->registerObservers();
+    }
+
+    /**
+     * @return void
+     */
+    protected function registerObservers()
+    {
+        if (self::$registered) {
+            return;
+        }
+        self::$registered = true;
+        foreach ($this->componentObservers as $className) {
+            if (is_string($className) && $className !== '') {
+                \KenedoObserver::registerObserver($className);
+            }
+        }
+    }
+
     /**
      * Implementation of execute() method
      *
@@ -65,11 +100,7 @@ class InitKenedo implements ObserverInterface
         // pages have a page cache cookie of their own from the moment it opens (Model\ComponentObserver\BuilderCache); the store
         // views' addresses count as the shop's own (Model\ComponentObserver\ShopHosts). They run after
         // the customization folder's observers: the library's boot has triggered its first event already.
-        foreach ($this->componentObservers as $className) {
-            if (is_string($className) && $className !== '') {
-                \KenedoObserver::registerObserver($className);
-            }
-        }
+        $this->registerObservers();
 
         try {
             \ConfigboxUserHelper::syncWithPlatformUser();

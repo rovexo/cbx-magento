@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Thin Magento wrapper over ConfigboxCliHelper::applyMigrations(), which delegates to the self-guarding
  * ConfigboxUpdateHelper::applyUpdates() (fresh install, core + customization update tracks, version
- * bookkeeping in #__configbox_system_vars).
+ * bookkeeping in #__cbx_system_vars).
  *
  * @category Rovexo
  * @package  Rovexo/Cbx
@@ -48,11 +48,11 @@ class MigrateCommand extends AbstractConfigboxCommand
             <<<'HELP'
 The <info>%command.name%</info> command applies every ConfigBox update script that has not run yet, for
 both the core track and the customization track, and records the installed version in
-#__configbox_system_vars. It is safe to run repeatedly — already-applied scripts are skipped.
+#__cbx_system_vars. It is safe to run repeatedly — already-applied scripts are skipped.
 
   <info>bin/magento %command.name%</info>
 
-ConfigBox tracks its own schema version in #__configbox_system_vars, so Magento's
+ConfigBox tracks its own schema version in #__cbx_system_vars, so Magento's
 <info>setup:db:status</info> says nothing about whether ConfigBox migrations are outstanding. Use
 <info>--status</info> to see what is pending without applying anything:
 

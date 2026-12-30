@@ -41,6 +41,13 @@ class AddConfigboxProductIdAttribute implements DataPatchInterface
     const LEGACY_TABLE = 'configbox_magento_xref_mprod_cbprod';
 
     /**
+     * The same table once CBX has renamed its tables. That happens in Setup\Recurring, which Magento runs
+     * before the data patches: a shop that takes this patch and the renaming in one setup:upgrade (one that
+     * comes from ConfigBox 3) has the rows here
+     */
+    const RENAMED_TABLE = 'cbx_magento_xref_mprod_cbprod';
+
+    /**
      * @var ModuleDataSetupInterface
      */
     private $moduleDataSetup;
@@ -117,7 +124,11 @@ class AddConfigboxProductIdAttribute implements DataPatchInterface
      */
     private function migrateLegacyMappings($connection)
     {
-        $table = $this->moduleDataSetup->getTable(self::LEGACY_TABLE);
+        $table = $this->moduleDataSetup->getTable(self::RENAMED_TABLE);
+
+        if (!$connection->isTableExists($table)) {
+            $table = $this->moduleDataSetup->getTable(self::LEGACY_TABLE);
+        }
 
         if (!$connection->isTableExists($table)) {
             return;

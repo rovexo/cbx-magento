@@ -528,12 +528,12 @@ class AgentOrderPlacer
         $cbUserId = !empty($agent['cbUserId']) ? (int) $agent['cbUserId'] : 0;
 
         if (!$cbUserId && !empty($quote->agent_token_id)) {
-            $db->setQuery("SELECT `cb_user_id` FROM `#__configbox_api_tokens` WHERE `id` = " . (int) $quote->agent_token_id);
+            $db->setQuery("SELECT `cb_user_id` FROM `#__cbx_api_tokens` WHERE `id` = " . (int) $quote->agent_token_id);
             $cbUserId = (int) $db->loadResult();
         }
 
         if ($cbUserId) {
-            $db->setQuery("SELECT `platform_user_id` FROM `#__configbox_users` WHERE `id` = " . $cbUserId);
+            $db->setQuery("SELECT `platform_user_id` FROM `#__cbx_users` WHERE `id` = " . $cbUserId);
             $candidates[] = [(int) $db->loadResult(), 'the account the AI agent acts for'];
         }
 

@@ -7,7 +7,7 @@ use Magento\Framework\App\ResourceConnection;
 
 /**
  * Gives a ConfigBox back-office capability (an ACL resource Rovexo_Cbx::<capability>) to every
- * admin role that can open ConfigBox today, so that adding the capability takes nothing away from
+ * admin role that can open ConfigBox today (it has the entry, Rovexo_Cbx::administration), so that adding the capability takes nothing away from
  * anybody. Roles with all resources need no rule; roles marked "Regional sales manager only" are left
  * out on purpose - a regional manager never edits settings.
  *
@@ -49,10 +49,15 @@ class CapabilityGrant
             $db->select()->from(['r' => $roles], ['r.role_id', 'r.role_name'])
                 ->where('r.role_type = ?', 'G')
                 ->where('r.role_id IN (?)', $db->select()->from(['x' => $rules], ['x.role_id'])
-                    ->where('x.resource_id IN (?)', ['Rovexo_Cbx::configbox', 'Rovexo_Cbx::administration'])
+                    // Only the entry opens ConfigBox: a role with the menu's node alone (Rovexo_Cbx::configbox) never could,
+                    // and the update to 4.2 gives it nothing either (F05)
+                    ->where('x.resource_id = ?', 'Rovexo_Cbx::administration')
                     ->where('x.permission = ?', 'allow'))
                 ->where('r.role_id NOT IN (?)', $allowed('Magento_Backend::all'))
                 ->where('r.role_id NOT IN (?)', $allowed('Rovexo_Cbx::regional_manager_only'))
+                // A role with permissions of 4.2 was converted or made since: the rights before 4.2 mean nothing to it
+                ->where('r.role_id NOT IN (?)', $db->select()->from(['x' => $rules], ['x.role_id'])
+                    ->where('x.resource_id LIKE ?', 'Rovexo\\_Cbx::perm\\_%')->where('x.permission = ?', 'allow'))
                 // Any row for the capability means somebody decided already: an 'allow', or a 'deny' that
                 // Magento's role editor wrote when an admin left the box unticked. Neither is touched.
                 ->where('r.role_id NOT IN (?)', $db->select()->from(['x' => $rules], ['x.role_id'])->where('x.resource_id = ?', $target))

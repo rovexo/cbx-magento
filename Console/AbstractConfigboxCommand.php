@@ -74,6 +74,52 @@ abstract class AbstractConfigboxCommand extends Command
             define('CB_SUPPRESS_AUTO_UPDATES', true);
         }
 
+        self::prepareMagento();
+
+        // This process is a console and passes the back office's permission gates: said here, by the entry point,
+        // before the component starts.
+        $runtime = dirname((string) (new \ReflectionClass(KenedoLoader::class))->getFileName()) . '/src/Framework/Runtime.php';
+        if (is_file($runtime)) {
+            require_once $runtime;
+            \Rovexo\CbxCore\Framework\Runtime::declare(true, true);
+        }
+
+        $kenedo = new KenedoLoader();
+        $kenedo->initKenedo();
+        \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
+
+        self::$kenedoBooted = true;
+
+        // A command that only makes sense with an add-on follows it (ConfigboxCliHelper::COMMAND_ADDONS):
+        // without the add-on in the licence it refuses with one line on stderr and exit code 2.
+        if (method_exists('\ConfigboxCliHelper', 'getAddonRefusal')) {
+            $refusal = \ConfigboxCliHelper::getAddonRefusal((string) $this->getName());
+
+            if ($refusal !== null) {
+                fwrite(STDERR, $refusal . PHP_EOL);
+                exit(\ConfigboxCliHelper::EXIT_ADDON_REQUIRED);
+            }
+        }
+
+        // The key this command runs with: the one in CBX_KEY, else the server key. From here on the command acts
+        // as that key; without the permission it needs, it refuses with one line on stderr and exit code 3.
+        if (method_exists('\ConfigboxCliHelper', 'getKeyRefusal')) {
+            $refusal = \ConfigboxCliHelper::getKeyRefusal((string) $this->getName());
+
+            if ($refusal !== null) {
+                fwrite(STDERR, $refusal . PHP_EOL);
+                exit(\ConfigboxCliHelper::EXIT_KEY_REFUSED);
+            }
+        }
+    }
+
+    /**
+     * What Magento needs before CBX starts in a console: an area (setup:upgrade and bin/magento set none) and the site's
+     * name, which the licence check reads and which no request gives here. Also the start of the component's own
+     * commands (CommandList::getComponentCommands()).
+     */
+    public static function prepareMagento(): void
+    {
         // ObjectManager::getInstance() (not constructor DI): Magento instantiates every registered
         // command on each bin/magento call, so command constructors must stay free of dependencies.
         $state = ObjectManager::getInstance()->get(State::class);
@@ -92,22 +138,6 @@ abstract class AbstractConfigboxCommand extends Command
             $host = (string) parse_url($baseUrl, PHP_URL_HOST);
             if ($host !== '') {
                 $_SERVER['SERVER_NAME'] = $host;
-            }
-        }
-
-        $kenedo = new KenedoLoader();
-        $kenedo->initKenedo();
-
-        self::$kenedoBooted = true;
-
-        // A command that only makes sense with an add-on follows it (ConfigboxCliHelper::COMMAND_ADDONS):
-        // without the add-on in the licence it refuses with one line on stderr and exit code 2.
-        if (method_exists('\ConfigboxCliHelper', 'getAddonRefusal')) {
-            $refusal = \ConfigboxCliHelper::getAddonRefusal((string) $this->getName());
-
-            if ($refusal !== null) {
-                fwrite(STDERR, $refusal . PHP_EOL);
-                exit(\ConfigboxCliHelper::EXIT_ADDON_REQUIRED);
             }
         }
     }

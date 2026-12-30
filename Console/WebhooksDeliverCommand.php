@@ -112,6 +112,12 @@ HELP
 
         $report = \ConfigboxWebhookHelper::deliverDue($limit === null ? 200 : (int) $limit, (bool) $input->getOption('now'));
 
+        // One pass at a time (JobLock): another one at work is no fault, it sends what is due
+        if (!empty($report['isBusy'])) {
+            $io->text('Another pass is at work - nothing was done here.');
+            return Command::SUCCESS;
+        }
+
         $io->table(
             ['Attempted', 'Delivered', 'Failed (retry scheduled)', 'Given up'],
             [[$report['attempted'], $report['delivered'], $report['failed'], $report['dead']]]

@@ -16,7 +16,7 @@ use Rovexo_Cbx_KenedoLoader as KenedoLoader;
  * account that has a second sign-in step: Magento's forms cannot ask for it, ConfigBox's sign-in page can.
  *
  * - ConfigBox's own sign-in checks the password through the same method
- *   (KenedoPlatformMagento2::authenticate() sets $checkingPasswordForConfigbox) and asks for the second
+ *   (Host\MagentoHostUsers::authenticate() sets KenedoPlatformMagento2::$checkingPasswordForConfigbox) and asks for the second
  *   step itself: let through.
  * - Magento's login form: refused with a sentence, and the customer session remembers it so the login
  *   page sends the browser on to ConfigBox's sign-in page (LoginPageRedirect), whatever the "Sign-in
@@ -72,7 +72,8 @@ class SecondSignInStep
         }
 
         try {
-            $needsStep = (bool) \KenedoPlatform::p()->needsSecondSignInStep((int) $customer->getId());
+            // The account's own second step, and the store's rule: a passkey "Required", a sign-in reset that waits for its link
+            $needsStep = \Rovexo\CbxCore\Cbx::get(\Rovexo\CbxCore\Customer\AccountSecurity\SignInRequirement::class)->needsSecondStep((int) $customer->getId());
         } catch (\Throwable $e) {
             $this->logger->error('ConfigBox: could not check the second sign-in step of customer ' . (int) $customer->getId() . ', sign-in let through: ' . $e->getMessage());
             return $customer;
@@ -102,6 +103,7 @@ class SecondSignInStep
 
         try {
             (new KenedoLoader())->initKenedo();
+            \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             return class_exists('KenedoPlatformMagento2');
         } catch (\Throwable $e) {
             $this->logger->error('ConfigBox could not boot for the second sign-in step check, sign-in let through: ' . $e->getMessage());

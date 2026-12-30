@@ -6,7 +6,7 @@ use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\View\Result\Page;
 
 /**
- * Puts ConfigBox's generator meta tag into the head of a page that shows ConfigBox.
+ * Puts ConfigBox's generator meta tag, and the links its views ask for, into the head of a page that shows ConfigBox.
  *
  * The text is known only once a ConfigBox view has been rendered (KenedoPlatform::setGeneratorTag()), and on a
  * product page that happens inside the layout, after Magento has rendered the head. So the finished page gets it -
@@ -29,16 +29,35 @@ class GeneratorTag
             return $result;
         }
 
-        $text = trim((string) \KenedoPlatform::p()->getGeneratorTag());
+        $document = \Rovexo\CbxCore\Cbx::get(\Rovexo\CbxCore\Framework\Platform\Document::class);
+        $tags = $this->getTags($document);
         $body = (string) $response->getBody();
 
-        if ($text === '' || !preg_match('#<head\b[^>]*>#i', $body, $head, PREG_OFFSET_CAPTURE)) {
+        if ($tags === '' || !preg_match('#<head\b[^>]*>#i', $body, $head, PREG_OFFSET_CAPTURE)) {
             return $result;
         }
 
-        $tag = "\n" . '<meta name="generator" content="' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '"/>';
-        $response->setBody(substr_replace($body, $tag, $head[0][1] + strlen($head[0][0]), 0));
+        $response->setBody(substr_replace($body, $tags, $head[0][1] + strlen($head[0][0]), 0));
 
         return $result;
+    }
+
+    /**
+     * @param \Rovexo\CbxCore\Framework\Platform\Document $document
+     * @return string What ConfigBox has for the head: the generator tag and links, '' for nothing
+     */
+    protected function getTags($document): string
+    {
+        $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+        $text = trim($document->getGeneratorTag());
+        $tags = ($text === '') ? '' : "\n" . '<meta name="generator" content="' . $escape($text) . '"/>';
+        $links = ($document instanceof \Rovexo\Cbx\Host\MagentoDocument) ? $document->getHeadLinks() : [];
+
+        foreach ($links as $link) {
+            $type = ($link['type'] === '') ? '' : ' type="' . $escape($link['type']) . '"';
+            $tags .= "\n" . '<link rel="' . $escape($link['relation']) . '" href="' . $escape($link['url']) . '"' . $type . '/>';
+        }
+
+        return $tags;
     }
 }

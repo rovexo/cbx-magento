@@ -59,6 +59,7 @@ class CacheFlush implements ObserverInterface
 
             $kenedo = new KenedoLoader();
             $kenedo->initKenedo();
+            \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
 
             \ConfigboxCacheHelper::purgeCache();
         } catch (\Throwable $e) {

@@ -24,6 +24,9 @@
 
         <referenceBlock name="before.body.end">
             <block name="configbox.assets" as="configbox-assets" template="Rovexo_Cbx::assets.phtml" />
+            <!-- The reason of a refused Add to Cart is brought into view (js/refusal-reason.js); also on the cart's
+                 "edit", which takes this layout over. Remove the block to leave the page where the browser puts it. -->
+            <block name="cbx.refusal.reason" template="Rovexo_Cbx::product/refusal-reason.phtml" />
         </referenceBlock>
 
     </body>

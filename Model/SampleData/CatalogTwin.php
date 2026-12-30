@@ -169,7 +169,7 @@ class CatalogTwin
     {
         $db = $this->resource->getConnection();
         $rows = $db->fetchPairs(
-            $db->select()->from($this->resource->getTableName('configbox_strings'), ['language_tag', 'text'])
+            $db->select()->from($this->resource->getTableName('cbx_strings'), ['language_tag', 'text'])
                 ->where('type = ?', self::STRING_PRODUCT_TITLE)->where('`key` = ?', $cbProductId)
         );
         $titles = [];
@@ -184,7 +184,7 @@ class CatalogTwin
     private function create(int $cbProductId, string $sku, string $name, bool $moveBasePrice, bool $inCatalogue): int
     {
         $db = $this->resource->getConnection();
-        $cbProducts = $this->resource->getTableName('configbox_products');
+        $cbProducts = $this->resource->getTableName('cbx_products');
 
         $price = 0.0;
         if ($moveBasePrice) {

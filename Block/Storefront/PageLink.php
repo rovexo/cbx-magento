@@ -35,7 +35,7 @@ class PageLink extends SortLink
     }
 
     /**
-     * By the page itself: every ConfigBox page has the same Magento route (see StaffPageLink).
+     * By the page itself: every ConfigBox page has the same Magento route, so the route alone cannot tell.
      *
      * @return bool
      */

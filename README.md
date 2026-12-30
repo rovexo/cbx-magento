@@ -74,6 +74,31 @@ Keep visitors out with maintenance mode until `setup:upgrade` has run: until the
 
 In production mode, deploy the shop after `setup:upgrade` as after the installation, before `cache:flush` and `maintenance:disable`. If the shop uses Varnish or a CDN, empty its page cache too.
 
+## Customer groups and Magento's page cache
+
+Magento's full-page cache keeps a product page for each kind of visitor: who may order, ask for a quote or must sign in
+first sees other buttons. When you save a ConfigBox customer group or the ConfigBox settings, the module empties the page
+cache and starts a new version of these kinds, so nobody gets a page with buttons of before.
+
+When you move a customer to another group, or change their company, nothing is emptied. The customer may see the buttons
+of their old group on the next page they open; the cart refuses what the new group may not do, and from the page after
+that everything follows the new group.
+
+## Why Add to Cart was refused
+
+When ConfigBox refuses a configured product at Add to Cart (the customer's group may not order straight from the cart,
+the product is not released, the store wants customers signed in), the reason always shows on the page the customer
+comes back to: the module sends it with the answer to the add itself. Magento's own notices for ordinary products can
+still get lost on a product page under load (a cacheable request of the same page takes them out of the session and the
+page cache drops them); that is Magento's behaviour, and the module does not change it.
+
+The reason's text carries the class `cb-refusal-reason`. Once the page has loaded, `Rovexo_Cbx/js/refusal-reason` brings
+it into view (block `cbx.refusal.reason` in the module's `catalog_product_view.xml`, which the cart's "edit" page takes
+over too): once, not when it is in view already or the customer has scrolled or pressed something, without animation
+where the system asks for reduced motion, and without moving the keyboard focus. Magento's messages area, a
+`role="alert"` region filled by its script after the page is built, announces it. Remove the block in a theme to leave
+the page where the browser puts it.
+
 ## If setup:upgrade asks for the ionCube Loader
 
 The loader is missing on the command line, or it is too old for your PHP version. Install it and run

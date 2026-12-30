@@ -170,7 +170,7 @@ class CartLineCheckoutIssues implements ObserverInterface
     protected function cartIdOf(int $positionId): int
     {
         $db = \KenedoPlatform::getDb();
-        $db->setPreparedQuery('SELECT `cart_id` FROM `#__configbox_cart_positions` WHERE `id` = :id', ['id' => $positionId]);
+        $db->setPreparedQuery('SELECT `cart_id` FROM `#__cbx_cart_positions` WHERE `id` = :id', ['id' => $positionId]);
 
         return (int) $db->loadResult();
     }

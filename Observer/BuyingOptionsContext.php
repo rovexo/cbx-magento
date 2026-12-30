@@ -6,6 +6,7 @@ use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Rovexo\Cbx\Model\BuyingOptions;
+use Rovexo\Cbx\Model\ComponentObserver\PageCache;
 use Rovexo\Cbx\Model\Prepare;
 
 /**
@@ -59,7 +60,7 @@ class BuyingOptionsContext implements ObserverInterface
     public function execute(Observer $observer)
     {
         $options = $this->buyingOptions->forProduct(0);
-        $value = 'o' . (int) $options->mayOrder . 'q' . (int) $options->mayQuote . 'l' . (int) $options->needsLogin;
+        $value = 'o' . (int) $options->mayOrder . 'q' . (int) $options->mayQuote . 'l' . (int) $options->needsLogin . $this->rightsVersion();
 
         $default = $this->customerSession->isLoggedIn() ? self::DEFAULT_VALUE : $value;
 
@@ -72,5 +73,21 @@ class BuyingOptionsContext implements ObserverInterface
                 $this->buyingOptions->forProduct($cbProductId);
             }
         }
+    }
+
+    /**
+     * Since when the customer groups' switches are as they are (Model\ComponentObserver\PageCache raises it when it
+     * cleans the page cache): 'v' and the number, or nothing before the first change. A vary cookie of before names
+     * an older value, under which no page is made any more.
+     */
+    protected function rightsVersion(): string
+    {
+        try {
+            $version = \Rovexo\CbxCore\Cbx::get(\Rovexo\CbxCore\Framework\Data\SystemVariables::class)->get(PageCache::RIGHTS_VERSION);
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        return ($version === null || $version === '') ? '' : 'v' . $version;
     }
 }

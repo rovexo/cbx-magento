@@ -15,6 +15,10 @@
     <event name="customer_delete_commit_after">
         <observer name="cb_customer_deleted" instance="Rovexo\Cbx\Observer\CustomerDeleted"/>
     </event>
+    <!-- A saved customer account: its name and e-mail address reach ConfigBox's customer record (Observer\CustomerSaved). -->
+    <event name="customer_save_after_data_object">
+        <observer name="cb_customer_saved" instance="Rovexo\Cbx\Observer\CustomerSaved"/>
+    </event>
     <event name="catalog_product_save_after">
         <observer name="map_cb_product" instance="Rovexo\Cbx\Observer\ProductSave"/>
     </event>
@@ -40,6 +44,13 @@
     </event>
     <event name="sales_order_delete_after">
         <observer name="configbox_conversation_host_order" instance="Rovexo\Cbx\Observer\ConversationHostOrder"/>
+    </event>
+    <!-- A refund of an order with a ConfigBox mirror: the sales partner's commission is deducted (setting partner_refund_deduction). -->
+    <event name="sales_order_creditmemo_save_before">
+        <observer name="configbox_credit_memo_created" instance="Rovexo\Cbx\Observer\CreditMemoCreated"/>
+    </event>
+    <event name="sales_order_creditmemo_save_commit_after">
+        <observer name="configbox_credit_memo_commission" instance="Rovexo\Cbx\Observer\CreditMemoCommission"/>
     </event>
     <event name="sales_order_shipment_save_commit_after">
         <observer name="configbox_host_order_shipment" instance="Rovexo\Cbx\Observer\HostOrderChanged"/>

@@ -79,7 +79,7 @@ the live install, so an export from a store with custom entities documents those
 carry is your data — only shapes. The base URL comes from Magento's own configuration
 (<comment>web/secure/base_url</comment>), so no extra flag is needed under CLI.
 
-Mint a token for whoever receives this with <info>configbox:token:mint</info>, and give them the narrowest
+Issue an API key for whoever receives this with <info>cbx:key:create</info>, and give them the narrowest
 scope that works.
 
 Exit codes:

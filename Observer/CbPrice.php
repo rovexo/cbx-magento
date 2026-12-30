@@ -44,11 +44,37 @@ class CbPrice implements ObserverInterface
     /**
      * Implementation of execute() method
      *
+     * A product page is often the first page of a new visitor, and the page Magento's full-page cache keeps for
+     * everybody. The figure needs a configuration, so for a visitor without ConfigBox's cookie it is computed on the
+     * component's provisional session (KSession::beginProvisional(), as its configurator page does): no session row
+     * and no cookie. The temporary user, cart and configuration made on the way are left to ConfigBox's cleanup, like
+     * those of any visitor who leaves. A visitor with a session computes it on their own, as before. A component
+     * without provisional sessions (before 4.1.2) does it as before too.
+     *
      * @param Observer $observer Observer object
      *
      * @return CbPrice
      */
     public function execute(Observer $observer)
+    {
+        $provisional = method_exists('KSession', 'beginProvisional') && \KSession::beginProvisional();
+        try {
+            return $this->addConfigboxPrice($observer);
+        } finally {
+            if ($provisional) {
+                \KSession::endProvisional();
+            }
+        }
+    }
+
+    /**
+     * Puts the ConfigBox figure of the product's configuration into Magento's price box configuration, see execute()
+     *
+     * @param Observer $observer Observer object
+     *
+     * @return CbPrice
+     */
+    protected function addConfigboxPrice(Observer $observer)
     {
         $priceConfigObj = $observer->getData('configObj')->getConfig();
 
@@ -102,8 +128,8 @@ class CbPrice implements ObserverInterface
             $pageModel = KenedoModel::getModel('ConfigboxModelConfiguratorpage');
             $positionModel = KenedoModel::getModel('ConfigboxModelCartPosition');
 
-            $taxRate = $this->_prepare->getTaxRate($product);
-            \KSession::set('cbtaxrate', $taxRate);
+            // The tax of this product's prices is Magento's own for it (Model\Pricing\HostProductNote)
+            (new \Rovexo\Cbx\Model\Pricing\HostProductNote())->note((int) $cbProdId, (int) $mageProductId);
 
             // Rendering a product page is a READ. ensureProperCartEnvironment() returns the
             // position this visitor already has for this product — creating one only when there

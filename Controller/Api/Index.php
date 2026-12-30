@@ -2,8 +2,12 @@
 
 namespace Rovexo\Cbx\Controller\Api;
 
+use Rovexo\Cbx\Host\MagentoDelivery;
+use Rovexo\CbxCore\Cbx;
+use Rovexo\CbxCore\Framework\Http\Request;
+use Rovexo\CbxCore\Framework\Http\ResponseDelivery;
+use Rovexo\CbxCore\Framework\Kernel;
 use Exception;
-use KenedoController;
 use KenedoPlatform;
 use KRequest;
 use Magento\Framework\App\Action\Action;
@@ -71,47 +75,23 @@ class Index extends Action implements
     }
 
     /**
-     * Run the requested library task and return what it printed.
-     *
-     * No layout, no observers, no getRenderedOutput(): those exist to wrap a VIEW in site chrome,
-     * and everything served here is a response body a machine parses - JSON, problem+json, JSON-RPC,
-     * or the small self-contained consent page. Passing an API response through the storefront's
-     * render pipeline is how HTML ends up prepended to JSON.
+     * Runs the requested task through CBX's kernel and has the delivery send the answer, which ends the process: JSON,
+     * problem+json (the kernel's answer to a failed call, an unknown controller's 404 among them), JSON-RPC, the documents at the
+     * root, or the small self-contained consent page. No layout: everything served here is a body a machine parses, or a page of
+     * its own. The OAuth endpoints redirect (303 through the host login and back).
      *
      * @return string
      * @throws Exception
      */
     protected function getOutput()
     {
-        $component = KRequest::getKeyword('option', 'com_configbox');
-        $controllerName = KRequest::getKeyword('controller', '');
-        $task = KRequest::getKeyword('task', 'display');
-
-        if ($controllerName === '') {
+        if (KRequest::getKeyword('controller', '') === '') {
             return '';
         }
 
-        $className = KenedoController::getControllerClass($component, $controllerName, '');
-        // Unknown controller: the API's own 404 (problem+json NOT_FOUND), as on Joomla and WordPress -
-        // not an exception, which Magento would answer with a 500 HTML error page.
-        if (!KenedoController::controllerExists($className)) {
-            ob_start();
-            \ConfigboxApiResponse::notFound('NOT_FOUND', 'No such endpoint.')->send();
-            return (string) ob_get_clean();
-        }
-        $controller = KenedoController::getController($className);
+        Cbx::get(ResponseDelivery::class)->deliver(Cbx::get(Kernel::class)->handle(Cbx::get(Request::class)));
 
-        ob_start();
-        $controller->execute($task);
-        $output = ob_get_clean();
-
-        // The OAuth endpoints redirect (303 through the host login and back); the API ones never do.
-        if ($controller->redirectUrl) {
-            $controller->redirect();
-            return '';
-        }
-
-        return $output;
+        return '';
     }
 
     /**

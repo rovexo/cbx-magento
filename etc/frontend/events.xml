@@ -7,8 +7,6 @@
     <!-- Prices on request (Model\PricesOnRequest): the page cache varies by the gate... -->
     <event name="controller_action_predispatch">
         <observer name="cb_prices_on_request_context" instance="Rovexo\Cbx\Observer\PricesOnRequestContext"/>
-        <!-- Links to Approvals and Quotes in the header: the page cache varies by who gets them. -->
-        <observer name="cb_staff_pages_context" instance="Rovexo\Cbx\Observer\StaffPagesContext"/>
         <!-- An open product builder: its pages never come from the page cache (Model\Builder\Presence). -->
         <observer name="cb_builder_context" instance="Rovexo\Cbx\Observer\BuilderContext"/>
         <!-- "Add to Cart", "Add to a quote" or neither on ConfigBox products: the page cache varies by that too. -->
@@ -47,5 +45,9 @@
     <!-- A guest who ordered a ConfigBox product gets an account (Model\SilentAccount). -->
     <event name="checkout_submit_all_after">
         <observer name="rovexo_cbx_guest_order_account" instance="Rovexo\Cbx\Observer\GuestOrderAccount"/>
+    </event>
+    <!-- Magento's order pages inside the customer area's frame come without header and footer (Observer\FramedOrderPage). -->
+    <event name="layout_load_before">
+        <observer name="cb_framed_order_page" instance="Rovexo\Cbx\Observer\FramedOrderPage"/>
     </event>
 </config>

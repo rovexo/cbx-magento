@@ -1,8 +1,4 @@
 <?xml version="1.0"?>
-<!--
-    The header's account menu (the links under the customer's name): "Approvals" and "Quotes" for customers who
-    decide or price for the store (customer attribute "ConfigBox permissions"). Nobody else gets anything.
--->
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <!-- The header bar (next to "Sign In"): ConfigBox's public pages, each while the store offers it
@@ -22,22 +18,6 @@
             <block class="Rovexo\Cbx\Block\Storefront\PageLink" name="rovexo-cbx-header-partner-area-link" after="rovexo-cbx-header-customer-area-link">
                 <arguments>
                     <argument name="page" xsi:type="string">partner_area</argument>
-                </arguments>
-            </block>
-        </referenceBlock>
-        <referenceBlock name="top.links">
-            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-header-approvals-link">
-                <arguments>
-                    <argument name="staff_page" xsi:type="string">approvals</argument>
-                    <argument name="path" xsi:type="string">configbox/index/index</argument>
-                    <argument name="sortOrder" xsi:type="number">109</argument>
-                </arguments>
-            </block>
-            <block class="Rovexo\Cbx\Block\Account\StaffPageLink" name="rovexo-cbx-header-quote-pricing-link">
-                <arguments>
-                    <argument name="staff_page" xsi:type="string">quote_pricing</argument>
-                    <argument name="path" xsi:type="string">configbox/index/index</argument>
-                    <argument name="sortOrder" xsi:type="number">108</argument>
                 </arguments>
             </block>
         </referenceBlock>

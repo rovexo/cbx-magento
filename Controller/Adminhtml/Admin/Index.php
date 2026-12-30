@@ -3,14 +3,17 @@
 
 namespace Rovexo\Cbx\Controller\Adminhtml\Admin;
 
+use Rovexo\Cbx\Host\MagentoDelivery;
+use Rovexo\CbxCore\Cbx;
+use Rovexo\CbxCore\Framework\Http\Request;
+use Rovexo\CbxCore\Framework\Http\ResponseDelivery;
+use Rovexo\CbxCore\Framework\Kernel;
 use Exception;
 use KRequest;
 use Magento\Backend\App\Action;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Controller\ResultInterface;
-use KenedoController;
-use KenedoObserver;
 use KenedoPlatform;
 
 /**
@@ -85,6 +88,21 @@ class Index extends Action
      *
      * @return bool
      */
+    /**
+     * Whether the request asks for data rather than a page: a script's call (X-Requested-With, as jQuery sends it),
+     * one that accepts JSON, or a POST that does not ask for HTML. A form the browser sends itself asks for HTML and
+     * keeps the page. By the request, not the task: many tasks show a page (edit, add, a store's own).
+     */
+    protected function asksForData()
+    {
+        $request = $this->getRequest();
+        $accept = (string)$request->getHeader('Accept');
+
+        return strcasecmp((string)$request->getHeader('X-Requested-With'), 'XMLHttpRequest') === 0
+            || stripos($accept, 'application/json') !== false
+            || ($request->isPost() && stripos($accept, 'text/html') === false);
+    }
+
     protected function isKeylessDisplay()
     {
         $request = $this->getRequest();
@@ -118,6 +136,46 @@ class Index extends Action
      */
     public function execute()
     {
+        $bufferLevel = ob_get_level();
+
+        try {
+            return $this->executeScreen();
+        } catch (\Exception $e) {
+            // CBX says with the exception's code that somebody may not do this (403), is not signed in for it (401)
+            // or asks for a record that is not there or not theirs (404) - as Joomla's error page answers it. Without
+            // this Magento shows its error page with 500.
+            $code = (int) $e->getCode();
+            if (!in_array($code, [401, 403, 404], true)) {
+                throw $e;
+            }
+            while (ob_get_level() > $bufferLevel) {
+                ob_end_clean();
+            }
+            // A request for data (the assistant panel's, a button's) gets the refusal as ConfigBox's JSON, which its
+            // caller shows, as Joomla and WordPress answer it. A page the browser opens keeps the page.
+            if ($this->asksForData()) {
+                $answer = $code === 401 ? \ConfigboxApiResponse::unauthenticated('AUTHENTICATION_REQUIRED', $e->getMessage())
+                    : ($code === 404 ? \ConfigboxApiResponse::notFound('NOT_FOUND', $e->getMessage())
+                        : \ConfigboxApiResponse::forbidden('NOT_PERMITTED', $e->getMessage()));
+                $this->getResponse()->setHttpResponseCode($code)
+                    ->setHeader('Content-Type', 'application/json; charset=utf-8', true)
+                    ->setBody($answer->toJson());
+                return $this->getResponse();
+            }
+            $text = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+            $this->getResponse()->setHttpResponseCode($code)
+                ->setBody('<div class="cb-content cb-refused" data-status="' . $code . '"><p>' . $text . '</p></div>');
+            return $this->getResponse();
+        }
+    }
+
+    /**
+     * The screen or task of CBX the request asks for, in Magento's page or on its own.
+     *
+     * @return ResponseInterface|ResultInterface|void
+     */
+    protected function executeScreen()
+    {
         // Set all GET/POST parameters again - ungodly stuff, but hey!
         $params = $this->getRequest()->getParams();
         foreach ($params as $key => $value) {
@@ -147,59 +205,24 @@ class Index extends Action
                 $title->prepend($screenTitle);
             }
             $this->_view->renderLayout();
+            // A screen ConfigBox refused is Magento's page with the refusal in it, and answers with the refusal's status.
+            if ($block && $block->getRefusedStatus()) {
+                $this->getResponse()->setHttpResponseCode($block->getRefusedStatus());
+            }
         }
     }
 
     /**
-     * Get output from CB library
+     * Runs the task through CBX's kernel and has the delivery send the answer, which ends the process. A failure the kernel
+     * throws on (401, 403, 404) is execute()'s.
      *
-     * @return false|string
+     * @return string
      * @throws Exception
      */
     protected function getOutput()
     {
-        // Figure out which task of which controller to execute from the request
-        $component = KRequest::getKeyword('option', 'com_configbox');
-        $controllerName = KRequest::getKeyword('controller', '');
-        $viewName = KRequest::getKeyword('view', '');
-        $task = KRequest::getKeyword('task', 'display');
+        Cbx::get(ResponseDelivery::class)->deliver(Cbx::get(Kernel::class)->handle(Cbx::get(Request::class)));
 
-        $output = "";
-
-        if ($controllerName || $viewName) {
-            $className = KenedoController::getControllerClass(
-                $component,
-                $controllerName,
-                $viewName
-            );
-            $controller = KenedoController::getController($className);
-
-            // Start a new output buffer
-            ob_start();
-
-            // Execute the task
-            $controller->execute($task);
-
-            // Get the output so far in a variable
-            $output = ob_get_clean();
-
-            // Redirect if a task handler has set a redirectUrl
-            if ($controller->redirectUrl) {
-                $controller->redirect();
-            } else {
-                // Send output through observers
-                KenedoObserver::triggerEvent('onBeforeRender', [&$output]);
-
-                // Render the output
-                $output = KenedoPlatform::p()->getRenderedOutput($output);
-
-                // Restore error handler to give the platform a normal environment
-                KenedoPlatform::p()->restoreErrorHandler();
-                KenedoPlatform::p()->restoreExceptionHandler();
-
-            }
-        }
-
-        return $output;
+        return '';
     }
 }

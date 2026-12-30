@@ -37,12 +37,12 @@ use Symfony\Component\Console\Output\OutputInterface;
  * --in-process bypasses all of that and is meant for debugging only.
  *
  * Registering with an MCP client (example, Claude Code). It has to run under the SITE's PHP, so on a
- * containerised dev site wrap it the way you would any other configbox:* command:
- *   claude mcp add configbox -- ddev exec php docroot/bin/magento configbox:mcp --read-only
+ * containerised dev site wrap it the way you would any other configbox:* command. It needs a key of its own in CBX_KEY:
+ *   claude mcp add cbx -- ddev exec CBX_KEY=cbx_12_xxx php docroot/bin/magento configbox:mcp --read-only
  *
  * @since  3.4.4
  */
-// Ported one for one from cbx-joomla's wrapper of the same name (2026-12-12, CLI parity: --scope/--preset).
+// Ported one for one from cbx-joomla's wrapper of the same name (2026-12-12; the key in CBX_KEY 2026-12-27).
 class McpCommand extends AbstractConfigboxCommand
 {
 
@@ -79,26 +79,25 @@ class McpCommand extends AbstractConfigboxCommand
             'read-only',
             null,
             InputOption::VALUE_NONE,
-            'Withhold the create/update/delete tools entirely, so the assistant can only read the '
-                . 'catalog. Shorthand for --scope=read. Recommended unless you specifically want it authoring.'
+            'Withhold everything that changes something, so the assistant only reads. Recommended unless you '
+                . 'specifically want it to work for you.'
         );
         $this->addOption(
             'scope',
             's',
             InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-            'Narrow what this server may do, as <area>:<level> — catalog:write, orders:read. Repeat for '
-                . 'several. Defaults to every scope, because a stdio caller already has shell access to the '
-                . 'site — this is a self-imposed limit, not a credential check. Over HTTP the token decides.'
+            'Narrow what this server may do, as <area>:<level> - catalog:manage, orders:view. Repeat for several. '
+                . 'It never does more than the key in CBX_KEY holds.'
         );
         $this->addOption(
             'preset',
             'p',
             InputOption::VALUE_REQUIRED,
-            'A named scope set: author, fulfilment, insights, operator, everything. Combines with --scope. '
-                . 'No preset includes code:write.'
+            'A named scope set: author, fulfilment, erp, production, insights, improve, translate, operator, everything. '
+                . 'Combines with --scope.'
         );
 
-        $this->setDescription('Run the CBX MCP server (stdio) so an AI assistant can work with the catalog');
+        $this->setDescription('Run the CBX MCP server on stdio for an AI assistant on this machine');
         $this->setHelp(
             <<<'HELP'
 The <info>%command.name%</info> command runs a Model Context Protocol server on stdin/stdout, giving an
@@ -110,8 +109,11 @@ clients start and stop a stdio server. You would not normally run it by hand —
 must run under the SITE's PHP (the CBX core is ionCube-encoded and the database host is often
 only resolvable from inside the application environment), so on a containerised dev site, wrap it:
 
-  <info>claude mcp add configbox -- ddev exec php docroot/bin/magento %command.name% --read-only</info>
-  <info>claude mcp add configbox -- php /path/to/site/bin/magento %command.name%</info>
+  <info>claude mcp add cbx -e CBX_KEY=cbx_12_xxx -- php /path/to/site/bin/magento %command.name%</info>
+  <info>claude mcp add cbx -- ddev exec CBX_KEY=cbx_12_xxx php docroot/bin/magento %command.name% --read-only</info>
+
+<comment>IT NEEDS A KEY OF ITS OWN</comment> in the environment variable <info>CBX_KEY</info>: a personal key or a key of the store, made with
+<info>cbx:key:create</info> or in the back office. The assistant may do what that key holds. The server key is refused.
 
 Reading:
   <info>cbx_describe_entity</info>  fields, types, required flags and filters for an entity
@@ -123,10 +125,14 @@ Writing (omitted entirely with <info>--read-only</info>):
   <info>cbx_update_entity</info>    change one — send only the fields you want changed
   <info>cbx_delete_entity</info>    delete one by id
 
-Running the store (<info>system:write</info>, <info>orders:write</info>):
-  <info>cbx_describe_install</info>           versions, migrations, charset, languages (system:read)
-  <info>cbx_describe_customization</info>     what this store has customized (catalog:read)
-  <info>cbx_apply_migrations</info> …         one tool per admin operation, each with its own scope
+Running the store (each tool with its own permission):
+  <info>cbx_describe_install</info>           versions, migrations, charset, languages (system:view)
+  <info>cbx_describe_customization</info>     what this store has customized (catalog:view)
+  <info>cbx_apply_migrations</info> …         one tool per admin operation, each with its own permission
+
+This is a selection. The server offers more than thirty back-office tools (materials, orders,
+conversations, product transfer among them); the client's tool list is the full, current set, and
+the storefront tools a customer's assistant uses are served over <info>POST /cbx-api/mcp</info>, not here.
 
 The tool schemas are GENERATED from each Kenedo model's getPropertyDefinitions(), so they track the
 models rather than drifting from them. Translatable fields appear once per active language, keyed
@@ -135,21 +141,18 @@ models rather than drifting from them. Translatable fields appear once per activ
 Each tool call runs in its own short-lived child process (see the class docblock for why). Pass
 <info>--in-process</info> to skip that while debugging.
 
-Scopes are <info>area:level</info> — seven areas (catalog, store, customers, orders, conversations, code,
-system), read or write. Write covers read within an area; nothing carries across areas; every
-connection reads store configuration. This server defaults to every scope, because a stdio caller
-already has shell access; <info>--scope</info> and <info>--preset</info> are a self-imposed limit, not a
-credential check. The same scopes gate <info>POST /cbx-api/mcp</info>, where they come from the bearer
-token instead — see <info>configbox:token:mint</info>. <info>configbox:token:scopes</info> prints the whole vocabulary.
+What the assistant may do is what its key holds. <info>--scope</info>, <info>--preset</info> and <info>--read-only</info> narrow it further for this
+server. <info>cbx:key:permissions</info> prints the permissions. The same key works over <info>POST /cbx-api/mcp</info>.
 
-<comment>The write tools change the live store immediately — no staging, no undo. On stdio the trust
-boundary is shell access to the site, exactly as for every other configbox:* command. Use
---read-only unless you specifically want the assistant authoring.</comment>
+<comment>The tools that change something change the live store immediately - no staging, no undo.</comment> Use --read-only unless
+you specifically want the assistant to work for you. An AI that can also run commands on this server is not held
+back by its key.
 
 Exit codes:
   <info>0</info>  the client closed the connection (the normal end)
   <info>1</info>  an unknown --scope or --preset, or a mistyped option or a missing argument
   <info>2</info>  AI agents, procurement and API is not part of the CBX licence (one stderr line addon_required: ai)
+  <info>3</info>  no key in CBX_KEY, or one that does not work
 HELP
         );
     }
@@ -171,6 +174,14 @@ HELP
         // "Class ConfigboxMcpHelper not found". The worker boots without the migration pass (see
         // runWorker); bootKenedo() is idempotent, so the run*() calls below stay as they are.
         $this->bootKenedo(!$input->getOption('call'));
+
+        $refusal = \ConfigboxCliHelper::getAssistantKeyRefusal();
+
+        if ($refusal !== null) {
+            fwrite(STDERR, $refusal . PHP_EOL);
+
+            return \ConfigboxCliHelper::EXIT_KEY_REFUSED;
+        }
 
         $scopes = $this->resolveScopes($input);
 
@@ -409,7 +420,7 @@ HELP
         }
 
         // MUST be absolute. It is typically invoked as a path relative to the shell's cwd
-        // ("php bin/magento ..."), and proc_open() runs the worker from BP — so a
+        // ("php docroot/bin/magento ..."), and proc_open() runs the worker from BP — so a
         // relative path here resolves against the wrong directory and the worker cannot start.
         $absolute = realpath($script);
 
@@ -430,12 +441,7 @@ HELP
     }
 
     /**
-     * The scopes this run may use.
-     *
-     * --scope wins where given; --read-only is the shorthand for --scope=read and is kept because it
-     * is what every existing registration says. With neither, stdio gets everything - its trust
-     * boundary is shell access to the site, so a narrower default would be a inconvenience rather
-     * than a protection.
+     * The permissions this run may use: those of the key in CBX_KEY, narrowed by --scope, --preset or --read-only.
      *
      * @param   InputInterface  $input  The console input.
      *
@@ -451,15 +457,9 @@ HELP
         }
 
         if ($scopes) {
-            // Legacy names expand, unknown names are refused - the same normalisation a minted token
-            // goes through, so a --scope the server accepts is a --scope a token could hold.
-            return \ConfigboxApiTokenHelper::normaliseScopes($scopes);
+            return \ConfigboxCliHelper::getAssistantGrant(\ConfigboxApiTokenHelper::normaliseScopes($scopes));
         }
 
-        if ($input->getOption('read-only')) {
-            return \ConfigboxMcpHelper::getReadGrant();
-        }
-
-        return \ConfigboxMcpHelper::getFullGrant();
+        return \ConfigboxCliHelper::getAssistantGrant($input->getOption('read-only') ? \ConfigboxMcpHelper::getReadGrant() : []);
     }
 }

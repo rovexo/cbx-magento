@@ -48,16 +48,56 @@ class CommandList extends MagentoCommandList
             if (!class_exists('ConfigboxCliHelper', false)) {
                 $kenedo = new KenedoLoader();
                 $kenedo->initKenedo();
+                \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
             }
 
             foreach (\ConfigboxCliHelper::loadCustomCliCommands() as $name => $definition) {
                 $commands[] = new DeclaredCustomCommand($name, $definition);
             }
+            $commands = array_merge($commands, $this->getComponentCommands());
         } catch (\Throwable $e) {
             // Silent on purpose: this runs while the console is being built, before any output
             // object exists, and a warning here would corrupt machine-readable output such as
             // `list --format=json`. `configbox:custom` reports the load failure in full.
             return $commands;
+        }
+
+        return $commands;
+    }
+
+    /**
+     * The component's own commands that Magento takes as they are, through the component's adapter for Symfony consoles
+     * (the same command as on the other platforms, not one written again here). A store's module can add a name with a
+     * plugin or a preference on this class.
+     *
+     * @return string[]
+     */
+    protected function getComponentCommandNames()
+    {
+        return ['configbox:platform:check'];
+    }
+
+    /**
+     * @return \Symfony\Component\Console\Command\Command[]
+     */
+    protected function getComponentCommands()
+    {
+        $names = $this->getComponentCommandNames();
+        $adapter = new \Rovexo\CbxCore\Framework\Console\Symfony\SymfonyCommands(
+            \Rovexo\CbxCore\Cbx::get(\Rovexo\CbxCore\Framework\Platform\Paths::class)->getDirCustomization(),
+            static function () {
+                AbstractConfigboxCommand::prepareMagento();
+                (new KenedoLoader())->initKenedo();
+                \Rovexo\Cbx\Observer\InitKenedo::registerComponentObservers();
+            },
+            new \Rovexo\CbxCore\Framework\Console\CommandLine('php bin/magento', [PHP_BINARY, BP . '/bin/magento'], BP)
+        );
+
+        $commands = [];
+        foreach ($adapter->getAll() as $command) {
+            if (in_array($command->getName(), $names, true)) {
+                $commands[] = $command;
+            }
         }
 
         return $commands;

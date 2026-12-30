@@ -5,8 +5,9 @@ use Magento\Framework\App\Http\Context as HttpContext;
 use Magento\Framework\App\Response\Http as HttpResponse;
 
 /**
- * Whether this storefront request belongs to an open product builder (ConfigboxBuilderSession, CBX 4.1), and what
- * Magento's full page cache has to do about it.
+ * Whether this storefront request belongs to an open product builder (ConfigboxBuilderSession, CBX 4.1) or to an
+ * administrator checking a translation in the shop (PreviewSession, CBX 4.2), and what Magento's full page cache has
+ * to do about it. The preview fires the builder's events when it opens and closes (Model\ComponentObserver\BuilderCache).
  *
  * A builder's pages show drafts, a bar and the assistant's panel: they must neither come from the page cache nor go
  * into it. Two things see to that, for the built-in cache and Varnish alike:
@@ -33,11 +34,15 @@ class Presence
         $this->response = $response;
     }
 
-    /** @return bool Whether a builder is open for this browser. False before CBX 4.1 and on any failure. */
+    /** @return bool Whether a builder or a translation preview is open for this browser. False before CBX 4.1 and on any failure. */
     public function isOpen(): bool
     {
         try {
-            return class_exists('ConfigboxBuilderSession') && \ConfigboxBuilderSession::isActive();
+            if (class_exists('ConfigboxBuilderSession') && \ConfigboxBuilderSession::isActive()) {
+                return true;
+            }
+            $preview = 'Rovexo\\CbxCore\\Catalog\\Translation\\Preview\\PreviewSession';
+            return class_exists($preview) && \Rovexo\CbxCore\Cbx::get($preview)->isOpen();
         } catch (\Throwable $e) {
             return false;
         }
