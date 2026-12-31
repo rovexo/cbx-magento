@@ -23,7 +23,7 @@ Install the ionCube Loader first, for the website **and** for the command line. 
 Make a backup of the database first. In the root folder of your Magento installation:
 
 ```bash
-composer require rovexo/cbx-magento:^4.0
+composer require rovexo/cbx-magento:^4.2
 bin/magento module:enable Rovexo_Cbx
 bin/magento setup:upgrade
 ```
@@ -118,5 +118,5 @@ bin/magento setup:upgrade
 In production mode, deploy the shop afterwards as after the installation. Please use these commands instead of
 `bin/magento module:uninstall`.
 
-The tables of CBX stay in the database, so your products are there again if you install CBX later. Their names start with
-`configbox_`, `cbcheckout_` and `cbx_`.
+The tables of CBX stay in the database, so your products are there again if you install CBX later. Since 4.2 their names
+start with `cbx_`, apart from tables a store made for its own customization.
